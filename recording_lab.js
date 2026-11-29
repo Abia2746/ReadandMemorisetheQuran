@@ -90,72 +90,17 @@ export function trackedWord(event,selection){
   return {ref:word.surah+":"+word.ayah,word:word.word};
 }
 
-// The two existing portraits share a 2:3 crop. Coordinates are on a 340 × 510
-// copy of each photo and keep the motion local to the eyelids and lips.
-const teacherFeatures={
-  noor:{eyes:[[128,152],[182,153]],mouth:[150,211]},
-  omar:{eyes:[[135,147],[195,150]],mouth:[162,201]},
-};
+function comparableQuranWord(word){
+  return String(word||"").normalize("NFKC").replace(/[ۥۦـ\p{M}\p{P}\p{S}\p{Cf}\s]/gu,"").replace(/ٱ/g,"ا");
+}
 
-function animateTeacher(portrait,photo,features){
-  if(!features)return ()=>{};
-  const layer=document.createElement("canvas");
-  layer.width=340;layer.height=510;layer.setAttribute("aria-hidden","true");
-  const ctx=layer.getContext("2d");
-  if(!ctx)return ()=>{};
-  portrait.append(layer);
-  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
-  let frame=0,timer=0,blinkStart=null,voiceStart=null,wordStart=null;
-  function warp(cx,cy,width,height,amount){
-    for(let x=-width;x<width;x+=3){
-      const band=Math.min(3,width-x);
-      const center=x+band/2;
-      const fade=Math.cos(center/width*Math.PI/2)**2;
-      // Stretch or compress the feature around its centre, blending into
-      // the untouched photo at the margins of the patch.
-      for(let y=-height;y<height;y+=2){
-        const shift=offset=>offset+amount*fade*offset*(1-Math.abs(offset)/height);
-        const top=shift(y),bottom=shift(y+2);
-        const scale=photo.naturalWidth/340;
-        ctx.drawImage(photo,(cx+x)*scale,(cy+top)*scale,band*scale,(bottom-top)*scale,
-          cx+x,cy+y,band,2);
-      }
-    }
-  }
-  function draw(now){
-    frame=0;
-    if(reduced.matches || !photo.complete || !photo.naturalWidth){layer.hidden=true;return}
-    const blink=blinkStart===null?0:Math.max(0,Math.sin(Math.PI*Math.min(1,(now-blinkStart)/160)));
-    if(blinkStart!==null && now-blinkStart>=160)blinkStart=null;
-    const pulse=wordStart===null?0:Math.max(0,1-(now-wordStart)/170);
-    const speaking=voiceStart===null?0:.33+.35*Math.sin((now-voiceStart)/53)**2+.3*pulse;
-    layer.hidden=blinkStart===null && voiceStart===null;
-    if(layer.hidden)return;
-    ctx.drawImage(photo,0,0,340,510);
-    for(const [x,y] of features.eyes)if(blink>.01)warp(x,y,20,11,blink*1.5);
-    if(speaking){
-      const [x,y]=features.mouth;
-      warp(x,y,29,16,-speaking*.55);
-      ctx.beginPath();ctx.ellipse(x,y,10+speaking*3,.5+speaking*1.7,0,0,Math.PI*2);
-      ctx.fillStyle="#482620";ctx.fill();
-    }
-    scheduleFrame();
-  }
-  function scheduleFrame(){if(!frame)frame=requestAnimationFrame(draw)}
-  function nextBlink(){
-    timer=setTimeout(()=>{
-      if(!document.hidden && !reduced.matches){blinkStart=performance.now();scheduleFrame()}
-      nextBlink();
-    },3100+Math.random()*2500);
-  }
-  layer.hidden=true;nextBlink();
-  return action=>{
-    if(action==="dispose"){clearTimeout(timer);cancelAnimationFrame(frame);return}
-    if(action==="speak"){voiceStart=wordStart=performance.now()}
-    if(action==="word")wordStart=performance.now();
-    if(action==="stop")voiceStart=null;
-    scheduleFrame();
-  };
+export function orderedEnglishHints(arabic,preview){
+  if(arabic.length!==preview?.length)return [];
+  return arabic.map((word,i)=>{
+    const hint=preview[i];
+    return comparableQuranWord(word)===comparableQuranWord(hint.ar) &&
+      !/\p{Script=Arabic}/u.test(hint.english||"") ? (hint.english||"").trim() : "";
+  });
 }
 
 export function mountRecitation(root,data){
@@ -235,10 +180,8 @@ export function mountRecitation(root,data){
   const coach=add("section","",reader);coach.className="recite-coach";
   const portrait=add("div","",coach);portrait.className="recite-portrait";
   const portraitMotion=add("div","",portrait);portraitMotion.className="recite-portrait-motion";
-  let animateFace=()=>{};
   if(data.avatar){
     const photo=add("img","",portraitMotion);photo.src=data.avatar;photo.alt="";
-    animateFace=animateTeacher(portraitMotion,photo,teacherFeatures[data.teacherId]);
   }
   const coachBody=add("div","",coach);coachBody.className="recite-coach-body";
   const coachName=add("span",data.teacherName||"Recitation coach",coachBody);coachName.className="recite-coach-name";
@@ -263,6 +206,16 @@ export function mountRecitation(root,data){
   reviewRecording.onclick=()=>showReview(reviewPane.hidden);
   const blindLabel=add("label","Recite from memory ",controls);
   const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
+  const englishToggle=add("button","English hints",controls);
+  englishToggle.setAttribute("aria-pressed","false");
+  englishToggle.className="recite-hint-toggle";
+  let showEnglish=false;
+  englishToggle.onclick=()=>{
+    showEnglish=!showEnglish;
+    englishToggle.setAttribute("aria-pressed",String(showEnglish));
+    updateMemory();
+    followWord();
+  };
   const speech=window.speechSynthesis;
   const speechLabel=add("label","Spoken praise (headphones) ",controls);
   const textLabel=add("label","Text size ",controls);
@@ -284,7 +237,6 @@ export function mountRecitation(root,data){
   function cancelVoice(){
     voiceLine=null;
     if(spoken){speech.cancel();spoken=null}
-    animateFace("stop");
   }
   voiceEnabled.onchange=()=>{if(!voiceEnabled.checked)cancelVoice()};
   function praiseInPause(){
@@ -294,9 +246,7 @@ export function mountRecitation(root,data){
     if(voice && performance.now()<voiceLine.until){
       const utterance=new SpeechSynthesisUtterance(voiceLine.text);
       utterance.voice=voice;
-      utterance.onstart=()=>{if(spoken===utterance)animateFace("speak")};
-      utterance.onboundary=()=>{if(spoken===utterance)animateFace("word")};
-      utterance.onend=utterance.onerror=()=>{if(spoken===utterance){spoken=null;animateFace("stop")}};
+      utterance.onend=utterance.onerror=()=>{if(spoken===utterance)spoken=null};
       spoken=utterance;speech.speak(utterance);
     }
     voiceLine=null;
@@ -393,7 +343,30 @@ export function mountRecitation(root,data){
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
   let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
   const ayahButtons=new Map();
-  const hintsByWord=new Map();
+  const hintsByWord=new Map(),revealedWords=new Set(),previewByAyah=new Map();
+  for(const word of data.preview||[]){
+    const ayah=String(word.ayah);
+    if(!previewByAyah.has(ayah))previewByAyah.set(ayah,[]);
+    previewByAyah.get(ayah).push(word);
+  }
+  function updateMemoryWord(key,node){
+    const covered=blind.checked && !revealedWords.has(key);
+    if(node.onclick){
+      node.tabIndex=covered?-1:0;
+      if(covered)node.removeAttribute("role");else node.setAttribute("role","button");
+    }
+    node.querySelector(".recite-script").hidden=covered;
+    node.querySelector(".recite-labels").hidden=covered;
+    const clue=node.querySelector(".recite-clue");
+    clue.hidden=!(covered && showEnglish && clue.textContent);
+    node.querySelector(".recite-blank").hidden=!covered || !clue.hidden;
+  }
+  function updateMemory(){
+    englishToggle.hidden=!blind.checked;
+    filters.hidden=blind.checked || !reference;
+    canvas.classList.toggle("memory",blind.checked);
+    for(const [key,node] of wordNodes)updateMemoryWord(key,node);
+  }
   function applyFilter(){
     for(const button of filters.children)button.setAttribute("aria-pressed",String(button.dataset.kind===filter));
     for(const [key,node] of wordNodes){
@@ -408,7 +381,7 @@ export function mountRecitation(root,data){
   function drawPassage(){
     canvas.replaceChildren();wordNodes.clear();lit=null;rail.replaceChildren();ayahButtons.clear();currentAyah=null;
     const verses=reference?.ayahs.filter(a=>a.s===selection.surah&&a.a>=selection.first&&a.a<=selection.end);
-    const rows=verses||[{s:data.surah,a:data.first,w:data.preview||[]}];
+    const rows=verses||[...previewByAyah].map(([ayah,items])=>({s:data.surah,a:Number(ayah),w:items.map(item=>item.ar)}));
     rail.hidden=rows.length<2;
     hintsByWord.clear();
     let ordinal=0;
@@ -428,13 +401,16 @@ export function mountRecitation(root,data){
         if(!wordSites.has(site.word))wordSites.set(site.word,[]);
         wordSites.get(site.word).push(site);
       }
+      const english=row.s===data.surah?orderedEnglishHints(row.w,previewByAyah.get(String(row.a))):[];
       row.w.forEach((word,i)=>{
         const node=add("span","",line);node.className="recite-word";node.dataset.ordinal=++ordinal;
         const key=row.s+":"+row.a+":"+(i+1);wordNodes.set(key,node);
         const tags=row.p?referenceTags(word,row.p.slice(row.o[i],row.o[i+1]),row.w[i+1],row.w[i-1],row.iso[i]):[];
         const hints=wordRuleHints(word,tags,wordSites.get(i+1)||[]);
         hintsByWord.set(key,hints);
-        const script=add("span","",node);
+        const script=add("span","",node);script.className="recite-script";script.lang="ar";
+        const clue=add("bdi",english[i]||"",node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
+        const blank=add("span","",node);blank.className="recite-blank";blank.setAttribute("aria-hidden","true");
         for(const part of word.matchAll(/.\p{M}*/gu)){
           const hint=hints.find(h=>h.index===part.index);
           if(hint)add("span",part[0],script).dataset.rule=hint.kind;
@@ -451,7 +427,7 @@ export function mountRecitation(root,data){
       const button=add("button",title+" · "+counts[kind],filters);button.dataset.kind=kind;
       button.onclick=()=>{filter=kind;applyFilter()};
     }
-    applyFilter();progress.max=Math.max(1,ordinal);progress.value=0;
+    applyFilter();updateMemory();progress.max=Math.max(1,ordinal);progress.value=0;
   }
   function followWord(){
     if(!lit || followFrame)return;
@@ -466,9 +442,9 @@ export function mountRecitation(root,data){
     });
   }
   function spotlight(position){
-    const next=position&&wordNodes.get(position.ref+":"+position.word);
+    const key=position&&position.ref+":"+position.word;
+    const next=key&&wordNodes.get(key);
     if(lit===next)return false;
-    if(lit && canvas.classList.contains("memory"))lit.setAttribute("aria-hidden","true");
     lit?.classList.remove("current");lit?.removeAttribute("aria-current");lit=next;
     const ayah=next?position.ref.split(":")[1]:null;
     if(ayah!==currentAyah){
@@ -477,7 +453,8 @@ export function mountRecitation(root,data){
       currentAyah=ayah;
     }
     if(lit){
-      lit.removeAttribute("aria-hidden");lit.classList.add("current");lit.setAttribute("aria-current","location");
+      if(blind.checked){revealedWords.add(key);updateMemoryWord(key,lit)}
+      lit.classList.add("current");lit.setAttribute("aria-current","location");
       progress.value=Number(lit.dataset.ordinal);
       followWord();
     }
@@ -514,7 +491,7 @@ export function mountRecitation(root,data){
     if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
-    canvas.classList.remove("memory","blind-review");progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
+    revealedWords.clear();updateMemory();progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
     save.hidden=player.hidden=reviewRecording.hidden=true;
   }
@@ -522,7 +499,6 @@ export function mountRecitation(root,data){
     if(!mic||closing)return;
     closing=true;stop.disabled=true;clearTimeout(interval);
     cancelVoice();spotlight(null);say("ready","Recording complete. Listen back or start another recitation.");
-    canvas.classList.remove("memory");for(const node of wordNodes.values())node.removeAttribute("aria-hidden");
     const current=mic;mic=null;
     try{
       await current.stop();
@@ -553,7 +529,7 @@ export function mountRecitation(root,data){
       }:null;
       const drawWord=renderAudit(report,result,samples.subarray(0,count),selection,add,abort.signal,autoState,false,saveFlag,raw.subarray(0,rawCount),metrics,hintsByWord);
       clearAudit=drawWord;
-      if(result.matched>0 && result.matched<result.words.length && !interrupted)status.textContent="Underlined words are worth another listen.";
+      if(!blind.checked && result.matched>0 && result.matched<result.words.length && !interrupted)status.textContent="Underlined words are worth another listen.";
       spotlight(null);
       const timingReviewWords=new Set([...autoState.notes.values()].map(note=>note.ref+":"+note.word));
       for(const w of result.words){
@@ -562,14 +538,17 @@ export function mountRecitation(root,data){
         if(!node)continue;
         if(result.aligned && result.matched>0 && (!w.interval||timingReviewWords.has(key)))node.classList.add("review");
         node.setAttribute("role","button");node.tabIndex=0;
-        node.onclick=()=>{showReview(true);drawWord.show(w)};
+        node.onclick=()=>{
+          if(blind.checked && !revealedWords.has(key))return;
+          showReview(true);drawWord.show(w);
+        };
         node.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();node.click()}};
       }
-      canvas.classList.toggle("blind-review",blind.checked && result.matched>0);
+      updateMemory();
     }catch{if(!dead)status.textContent="Recording interrupted. Please try again."}
-    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;canvas.classList.remove("memory");start.disabled=dead;refresh();if(dead)await engine?.dispose();}
+    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
   }
-  blind.onchange=()=>{if(!blind.checked)canvas.classList.remove("blind-review")};
+  blind.onchange=()=>{revealedWords.clear();updateMemory()};
   stop.onclick=()=>void finish();
   start.onclick=async()=>{
     if(opening||closing||dead)return;
@@ -601,8 +580,6 @@ export function mountRecitation(root,data){
         if(dead||closing||prepared!==capture)void lock.release();else wake=lock;
       }).catch(()=>{});
       clearRecording();samples=new Float32Array(16000*90);count=rawCount=0;raw=new Float32Array(samples.length);
-      canvas.classList.toggle("memory",blind.checked);
-      if(blind.checked)for(const node of wordNodes.values())node.setAttribute("aria-hidden","true");
 
       const take=engine.startMemorization({surah:selection.surah,fromAyah:selection.first,toAyah:selection.end},
         {confirm:{after:"next-word"},minConfidence:.60});
@@ -696,8 +673,7 @@ export function mountRecitation(root,data){
       start.hidden=true;stop.hidden=false;progress.hidden=false;
       if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
       status.textContent="Recording on this device · up to 90 seconds";
-    }catch(error){blind.disabled=false;canvas.classList.remove("memory");spotlight(null);
-      for(const node of wordNodes.values())node.removeAttribute("aria-hidden");
+    }catch(error){blind.disabled=false;spotlight(null);
       say("ready",readyCue);
       await wake?.release().catch(()=>{});wake=null;session?.dispose();session=null;prepared?.release();prepared=null;
       if(!dead){
@@ -713,7 +689,7 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;void leaveView();abort.abort();clearTimeout(interval);cancelAnimationFrame(followFrame);clearRecording();animateFace("dispose");prepared?.release();
+    dead=true;void leaveView();abort.abort();clearTimeout(interval);cancelAnimationFrame(followFrame);clearRecording();prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };

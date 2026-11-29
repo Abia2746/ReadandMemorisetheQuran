@@ -45,3 +45,10 @@ test("leaving Memorise cancels an unfinished step",async()=>{
   controller.abort();
   await assert.rejects(waiting,{name:"AbortError"});
 });
+import {orderedEnglishHints} from "../recording_lab.js";
+
+test("memory hints preserve word order and reject mismatched or Arabic clues",()=>{
+  const preview=[{ar:"۞ وَإِذِ",english:"And when"},{ar:"ٱسْتَسْقَىٰ",english:"asked for water"},{ar:"مُوسَىٰ",english:"موسى"}];
+  assert.deepEqual(orderedEnglishHints(["وَإِذِ","اسْتَسْقَىٰ","مُوسَىٰ"],preview),["And when","asked for water",""]);
+  assert.deepEqual(orderedEnglishHints(["وَإِذِ"],preview),[]);
+});

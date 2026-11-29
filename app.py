@@ -171,6 +171,7 @@ def fetch_verse_material(surah, ayah, language="en", translation_id=None):
         output.append({
             "ar": arabic,
             "en": (item.get("translation") or {}).get("text", ""),
+            "english": (item.get("translation") or {}).get("text", "") if language == "en" else "",
             "tr": (item.get("transliteration") or {}).get("text", ""),
             "ayah": int(ayah),
         })
@@ -179,10 +180,14 @@ def fetch_verse_material(surah, ayah, language="en", translation_id=None):
     # The word-by-word service does not support every translation language.
     # Preserve the selected Arabic text and use clearly marked English meanings
     # when the selected language has no word-level translation.
-    if language != "en" and any(not item["en"] for item in output):
-        english_words = fetch_words(surah, ayah, "en")
-        if len(english_words) == len(output):
+    if language != "en":
+        try:
+            english_words = fetch_words(surah, ayah, "en")
+        except (requests.RequestException, RuntimeError, ValueError):
+            english_words = []
+        if len(english_words) == len(output) and all(a["ar"] == b["ar"] for a, b in zip(output, english_words)):
             for translated, english in zip(output, english_words):
+                translated["english"] = english["en"]
                 if not translated["en"]:
                     translated["en"] = english["en"]
     translation=next((row.get("text") for row in verse.get("translations",[])
@@ -1146,7 +1151,7 @@ if destination == "practice":
             st.audio(tracks[0])
     st.caption(
         "Al-Mu'allim · QuranLife word timings (CC BY 4.0) · Audio: EveryAyah. "
-        "Live Madd feedback estimates vowel timing for practice. Text size is saved on this device."
+        "Live Madd feedback estimates vowel timing for practice. English memory hints follow the Arabic word order."
     )
     st.stop()
 
