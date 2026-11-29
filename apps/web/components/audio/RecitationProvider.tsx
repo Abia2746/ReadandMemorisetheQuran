@@ -24,6 +24,7 @@ type BrowserRecognition = {
   start: () => void; stop: () => void;
 };
 type RecognizerConstructor = new () => BrowserRecognition;
+export type MicrophoneOptions = { continuous?: boolean };
 type PlayerState = {
   playing: boolean; listening: boolean; micLevel: number;
   time: number; duration: number; verseId: string|null;
@@ -35,7 +36,7 @@ type AudioActions = {
   playRange: (url:string,verseId:string,startMs:number,endMs:number,repeats?:number)=>Promise<void>;
   pause: ()=>void; stop: ()=>void;
   setSpeed: (rate:number)=>void;
-  startMicrophone: (onObservation:(observation:SpeechObservation)=>void, engine?:"browser"|"whisper")=>Promise<void>;
+  startMicrophone: (onObservation:(observation:SpeechObservation)=>void, engine?:"browser"|"whisper", options?:MicrophoneOptions)=>Promise<void>;
   stopMicrophone: ()=>void;
 };
 const Context = createContext<AudioActions | null>(null);
@@ -166,7 +167,8 @@ export function RecitationProvider({children}:{children:ReactNode}) {
     if(audioRef.current)audioRef.current.playbackRate=Math.min(1.4,Math.max(0.65,speed));
   },[]);
 
-  const startMicrophone=useCallback(async (observer:(o:SpeechObservation)=>void, engine:"browser"|"whisper"="browser")=>{
+  const startMicrophone=useCallback(async (observer:(o:SpeechObservation)=>void, engine:"browser"|"whisper"="browser",
+    options:MicrophoneOptions={})=>{
     if(!navigator.mediaDevices?.getUserMedia)throw Error("Your browser does not provide microphone access.");
     takeAudioTurn();
     const session=generation.current;
@@ -269,11 +271,28 @@ export function RecitationProvider({children}:{children:ReactNode}) {
         });
       }
     };
+    let restarts=0;
     recognition.onerror=e=>{
+      // Browsers end recognition after short silences; a long recitation session keeps listening.
+      if(options.continuous && (e.error==="no-speech"||e.error==="aborted"))return;
       stopMicrophone();
-      setState(s=>({...s,note:`Speech recognition stopped (${e.error}).`}));
+      const friendly=e.error==="not-allowed"||e.error==="service-not-allowed"
+        ?"Microphone permission was declined. Allow the microphone for this site in your browser settings, then try again."
+        :e.error==="network"?"Speech recognition needs a network connection in this browser. Try on-device Whisper instead."
+        :`Speech recognition stopped (${e.error}).`;
+      setState(s=>({...s,note:friendly}));
     };
-    recognition.onend=()=>{stopMicrophone();setState(s=>({...s,note:"Listening finished."}));};
+    recognition.onend=()=>{
+      if(options.continuous && session===generation.current && recognitionRef.current===recognition && restarts<200){
+        restarts++;
+        window.setTimeout(()=>{
+          if(session!==generation.current||recognitionRef.current!==recognition)return;
+          try{recognition.start()}catch{stopMicrophone()}
+        },120);
+        return;
+      }
+      stopMicrophone();setState(s=>({...s,note:"Listening finished."}));
+    };
     recognitionRef.current=recognition;
     recognition.start();
     } catch (error) {

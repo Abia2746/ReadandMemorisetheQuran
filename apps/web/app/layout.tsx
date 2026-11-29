@@ -19,8 +19,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" suppressHydrationWarning>
-    <body className={[fontQuran.variable,fontAmiri.variable,fontSans.variable,fontEditorial.variable].join(" ")}>
+  return <html lang="en" suppressHydrationWarning className={[fontQuran.variable,fontAmiri.variable,fontSans.variable,fontEditorial.variable].join(" ")}>
+    <body>
       <ServiceWorkerRegistration />
       {children}
       <footer className="am-global-footer">
