@@ -1154,7 +1154,8 @@ if destination == "practice":
             st.audio(tracks[0])
     st.caption(
         "Al-Mu'allim · QuranLife word timings (CC BY 4.0) · Audio: EveryAyah. "
-        "Live Madd feedback estimates vowel timing for practice. English memory hints follow the Arabic word order."
+        "Green ayahs have every word matched. Red flags are possible word errors. "
+        "Unverified words stay separate from flags, and Madd feedback estimates vowel timing."
     )
     st.stop()
 

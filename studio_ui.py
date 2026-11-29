@@ -77,7 +77,7 @@ def render_studio(
     """Mount the complete Qur'an classroom without iframe microphone restrictions.
 
     The browser recogniser follows approximate words. The recitation reader
-    keeps the animated teacher, ayah rail, memory hints and recording review in one view.
+    keeps the animated teacher, word scores, memory hints and recording review in one view.
     """
     reviewed = sum(
         1 for x in (review or {}).get("states", [])

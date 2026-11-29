@@ -227,11 +227,20 @@ export function passageAudit(reference,selection,evidence,pcm){
 }
 
 async function verifiedReference(signal){
-  const response=await fetch("https://tilawa.dev/v1/reference/ref-v2.json",{signal});
-  if(!response.ok)throw Error("Reference unavailable");
-  const data=await response.arrayBuffer();
-  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),v=>v.toString(16).padStart(2,"0")).join("");
-  if(hash!=="f236384ea91e81ad554ba2777bc4073c3ff41e34120343a8a474571c577b7727")throw Error("Reference integrity check failed");
+  const url="https://tilawa.dev/v1/reference/ref-v2.json";
+  const cache=await globalThis.caches?.open("al-muallim-reference-v2").catch(()=>null);
+  async function read(response){
+    if(!response?.ok)return null;
+    const data=await response.arrayBuffer();
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),v=>v.toString(16).padStart(2,"0")).join("");
+    return hash==="f236384ea91e81ad554ba2777bc4073c3ff41e34120343a8a474571c577b7727"?data:null;
+  }
+  let data=await read(await cache?.match(url).catch(()=>null));
+  if(!data){
+    data=await read(await fetch(url,{signal}));
+    if(!data)throw Error("Qur’an reference could not be verified");
+    void cache?.put(url,new Response(data)).catch(()=>{});
+  }
   return JSON.parse(new TextDecoder().decode(data));
 }
 
@@ -263,11 +272,13 @@ function renderAudit(panel,result,pcm,selection,add,signal,timing,blind=false,sa
   panel.replaceChildren();
   add("h3","Recitation summary",panel);
   const strip=add("div","",panel);strip.className="recite-summary";
-  add("span","Words matched · "+result.matched+"/"+result.words.length,strip);
+  if(result.score)add("span",result.score.matched+" matched · "+result.score.flagged+
+    " flagged · "+result.score.unverified+" unverified",strip);
+  add("span","Word replay clips · "+result.matched+"/"+result.words.length,strip);
   add("span",timing?.beat?"Reading pace · "+Math.round(timing.beat)+" ms/count":"Reading pace · still learning",strip);
   const card=add("section","",panel);card.className="recite-card";card.hidden=true;
   const cards=new Map();
-  add("p",result.matched?"Tap a word to listen and practise.":"The recording was unclear. Try one ayah in a quieter spot.",panel);
+  add("p",result.matched?"Tap a word to listen and practise.":"Use the full recording to listen back. Individual word clips are unavailable for this take.",panel);
   add("p","Hafs reference phones from quran-transcript via Tilawa ref-v2. Timing and resonance are practice cues.",technical);
   const source=add("a","Reference · Tanzil Uthmani text",technical);
   source.href="https://tanzil.net";source.target="_blank";source.rel="noopener";

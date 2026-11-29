@@ -45,7 +45,38 @@ test("leaving Memorise cancels an unfinished step",async()=>{
   controller.abort();
   await assert.rejects(waiting,{name:"AbortError"});
 });
-import {orderedEnglishHints,teacherExpression} from "../recording_lab.js";
+import {orderedEnglishHints,teacherExpression,recitationScore,recitationInput} from "../recording_lab.js";
+
+test("score separates confirmed word errors, exact matches and unverified words",()=>{
+  const score=recitationScore(["1:1:1","1:1:2","1:1:3","1:2:1"]);
+  const ref=(ayah,word)=>({surah:1,ayah,word});
+  score.event({type:"position",state:"locked",observed:[{per:0,cost:0,confidence:.95,
+    span:{start:ref(1,1),end:ref(1,2)}}]});
+  const flag={type:"checker",id:"one",errorClass:"omitted_word",location:ref(1,3)};
+  score.event({...flag,state:"suspected"});
+  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:2,flagged:0,unverified:1});
+  score.event({...flag,state:"confirmed"});
+  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:2,flagged:1,unverified:0});
+  score.event({...flag,state:"resolved"});
+  score.audit([{ref:"1:1",index:2,interval:{start:2,end:3}}]);
+  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:3,flagged:0,unverified:0});
+  assert.deepEqual(score.snapshot().verses.get("1:2"),{matched:0,flagged:0,unverified:1});
+});
+
+test("microphone batches preserve sample order and flush the tail before stopping",async()=>{
+  const batches=[],steps=[];
+  const take={state:"active",now:()=>0,
+    async pushAudio(block,rate){assert.equal(rate,16000);batches.push(Array.from(block));return []},
+    async end(){steps.push("end");return []}};
+  const input=recitationInput(take,new Float32Array(1200),1200,x=>x,()=>steps.push("decode"));
+  await input.pushAudio(new Float32Array(500).fill(1),16000);
+  assert.equal(batches.length,0);
+  await input.pushAudio(new Float32Array(400).fill(2),16000);
+  await input.pushAudio(new Float32Array(420).fill(3),16000);
+  await input.end();
+  assert.deepEqual(batches.map(b=>[b.length,b[0],b.at(-1)]),[[900,1,2],[300,3,3]]);
+  assert.deepEqual(steps,["decode","decode","end"]);
+});
 
 test("teacher expressions ease into a pose and return to rest",()=>{
   assert.deepEqual([-1,0,125,250,500,875,1000,1200].map(t=>teacherExpression(t,1000)),

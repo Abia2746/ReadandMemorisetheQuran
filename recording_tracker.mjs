@@ -108,16 +108,18 @@ function maddMeasurement(pcm,run,next,durations){
 }
 
 export function continuousTracker(reference,selection){
-  let expected="";const sites=new Map(),positions=new Map();
+  let expected="";const sites=new Map(),positions=new Map(),wordEnds=new Map();
   for(const a of reference.ayahs.filter(a=>a.s===selection.surah&&a.a>=selection.first&&a.a<=selection.end)){
     for(const [i,site] of maddSites(a))sites.set(expected.length+i,{...site,ref:a.s+":"+a.a,onset:expected.length+site.onset});
     a.w.forEach((word,i)=>{
-      for(let j=a.o[i];j<(a.o[i+1]??a.p.length);j++)positions.set(expected.length+j,{ref:a.s+":"+a.a,word:i+1,arabic:word});
+      const start=expected.length+a.o[i],end=expected.length+(a.o[i+1]??a.p.length);
+      for(let j=start;j<end;j++)positions.set(j,{ref:a.s+":"+a.a,word:i+1,arabic:word});
+      if(end>start)wordEnds.set(end-1,{start,key:a.s+":"+a.a+":"+(i+1)});
     });
     expected+=a.p;
   }
-  const recent=[],durations=[],notes=new Map(),pending=[];
-  let cursor=-1,read=0,active=null,latest=null,madd=null,beat=null;
+  const recent=[],durations=[],notes=new Map(),pending=[],completed=new Set();
+  let cursor=-1,read=0,active=null,latest=null,madd=null,beat=null,trustedFrom=Infinity;
   function ingest(evidence,pcm){
     for(;read<evidence.length;read++){
       const chunk=evidence[read];
@@ -126,20 +128,28 @@ export function continuousTracker(reference,selection){
         if(recent.length && event.start-recent.at(-1).end>900){
           // A restart after a pause needs fresh evidence before we locate
           // a word or use adjoining phones for a timing measurement.
-          recent.length=0;cursor=-1;active=null;
+          recent.length=0;cursor=-1;active=null;trustedFrom=Infinity;
         }
         recent.push(event);if(recent.length>10)recent.shift();
+        let newlyPlaced=[event];
         if(phone.conf>=.55 && cursor>=0 && expected[cursor+1]===phone.p)event.index=++cursor;
         else{
-          cursor=-1;
+          cursor=-1;trustedFrom=Infinity;
           const tail=recent.slice(-5);
           if(tail.length>=3 && tail.every(e=>e.conf>=.55)){
             const pattern=tail.map(e=>e.p).join(""),at=expected.indexOf(pattern);
             if(at>=0 && at===expected.lastIndexOf(pattern)){
               cursor=at+pattern.length-1;
               tail.forEach((e,i)=>e.index=at+i);
+              trustedFrom=at;newlyPlaced=tail;
             }
           }
+        }
+        for(const placed of newlyPlaced){
+          if(placed.index<0)continue;
+          if(placed.conf<.65)trustedFrom=placed.index+1;
+          const word=wordEnds.get(placed.index);
+          if(word && trustedFrom<=word.start)completed.add(word.key);
         }
         const site=sites.get(cursor);
         if(active && active.site.onset!==site?.onset){
@@ -181,7 +191,7 @@ export function continuousTracker(reference,selection){
       }
     }
     const last=recent.at(-1),pos=positions.get(cursor);
-    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd};
+    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd,completed};
   }
   return {ingest};
 }

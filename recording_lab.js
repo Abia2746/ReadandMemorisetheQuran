@@ -90,6 +90,80 @@ export function trackedWord(event,selection){
   return {ref:word.surah+":"+word.ayah,word:word.word};
 }
 
+export function recitationScore(wordKeys){
+  const order=new Map(wordKeys.map((key,i)=>[key,i]));
+  const matched=new Set(),flags=new Map();
+  const wordKey=word=>word&&[word.surah,word.ayah,word.word].join(":");
+  return {
+    event(event){
+      if(event.type==="checker"){
+        if(event.state!=="confirmed")return flags.delete(event.id);
+        const key=wordKey(event.location);
+        if(order.has(key) && ["wrong_word","omitted_word"].includes(event.errorClass)){
+          flags.set(event.id,key);return true;
+        }
+        return false;
+      }
+      const candidate=event.observed?.[0];
+      if(event.type!=="position" || event.state!=="locked" || event.hold || event.spanHold ||
+         candidate?.per!==0 || candidate.cost!==0 || !(candidate.confidence>=.60))return false;
+      const first=order.get(wordKey(candidate.span?.start)),last=order.get(wordKey(candidate.span?.end));
+      if(first===undefined || last===undefined || last<first)return false;
+      let changed=false;
+      for(let i=first;i<=last;i++){
+        const key=wordKeys[i];
+        if(!matched.has(key)){matched.add(key);changed=true}
+      }
+      return changed;
+    },
+    audit(words){
+      for(const word of words)if(word.interval)matched.add(word.ref+":"+(word.index+1));
+    },
+    complete(keys){
+      let changed=false;
+      for(const key of keys)if(order.has(key) && !matched.has(key)){matched.add(key);changed=true}
+      return changed;
+    },
+    snapshot(){
+      const flagged=new Set(flags.values()),verses=new Map(),words=new Map();
+      const totals={matched:0,flagged:0,unverified:0};
+      for(const key of wordKeys){
+        const ref=key.slice(0,key.lastIndexOf(":"));
+        const verse=verses.get(ref)||{matched:0,flagged:0,unverified:0};
+        const state=flagged.has(key)?"flagged":matched.has(key)?"matched":"unverified";
+        verse[state]++;
+        totals[state]++;
+        verses.set(ref,verse);words.set(key,state);
+      }
+      return {verses,words,totals};
+    },
+  };
+}
+
+export function recitationInput(take,source,length,condition,onDecoded){
+  let received=0,sent=0;
+  function flush(){
+    if(sent===received)return Promise.resolve([]);
+    const batch=source.subarray(sent,received);
+    sent=received;
+    return take.pushAudio(condition(batch),16000).then(events=>{onDecoded();return events});
+  }
+  return {
+    get state(){return take.state},
+    async end(){await flush();return take.end()},
+    pushAudio(pcm,rate){
+      if(rate!==16000)return Promise.reject(Error("Unexpected microphone sample rate"));
+      const part=pcm.subarray(0,length-received);
+      source.set(part,received);received+=part.length;
+      // The worklet delivers tiny blocks. Group them before conditioning
+      // and inference, without dropping audio at the end of a take.
+      return received-sent>=800?flush():Promise.resolve([]);
+    },
+    get length(){return received},
+    get backlog(){return received/16-(take.now?.()??received/16)},
+  };
+}
+
 function comparableQuranWord(word){
   return String(word||"").normalize("NFKC").replace(/[ۥۦـ\p{M}\p{P}\p{S}\p{Cf}\s]/gu,"").replace(/ٱ/g,"ا");
 }
@@ -176,7 +250,7 @@ function mountTeacherMotion(photo,teacher){
   const landmarks=teacherLandmarks[teacher];
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   let frame=0,blinkTimer=0,disposed=false,gl=null,scene=null,lastDraw=-Infinity;
-  let blinkAt=-Infinity,reactionAt=-Infinity,kind="",speaking=null,voiceStart=0,boundary=null;
+  let blinkAt=-Infinity,reactionAt=-Infinity,kind="",speaking=null;
   const surface=document.createElement("canvas");
   surface.className="recite-teacher-frame";surface.setAttribute("aria-hidden","true");
   const clear=()=>{clearTimeout(blinkTimer);cancelAnimationFrame(frame);frame=0};
@@ -202,14 +276,15 @@ function mountTeacherMotion(photo,teacher){
     const reaction=teacherExpression(reactionTime,reactionDuration);
     let aperture=0,rounded=0;
     if(speaking){
-      const estimated=(now-voiceStart)/82;
-      const progress=boundary?boundary.index+Math.max(0,now-boundary.time)/82:estimated;
-      const character=speaking[Math.min(speaking.length-1,Math.floor(progress))]||"";
-      const emphasis=Math.sin(Math.PI*(progress%1));
-      rounded=/[ouw]/i.test(character)?.8:0;
-      aperture=/[aeiouy]/i.test(character)?(.43+.43*emphasis):
-        /[bmp\s!.,]/i.test(character)?0:(.13+.20*emphasis);
-      scene.aperture+=(aperture-scene.aperture)*.45;
+      const {context,started,samples,rate}=speaking;
+      const at=Math.max(0,Math.round((context.currentTime-started)*rate));
+      let power=0,count=0;
+      for(let i=at;i<Math.min(samples.length,at+rate*.025);i+=4){
+        power+=samples[i]*samples[i];count++;
+      }
+      aperture=Math.min(.85,Math.sqrt(power/Math.max(1,count))*4);
+      rounded=at>rate*.42?.45:0;
+      scene.aperture+=(aperture-scene.aperture)*.65;
     }else scene.aperture=scene.aperture>.005?scene.aperture*.66:0;
     gl.uniform4f(scene.expression,closed,kind==="good"?reaction:0,
       kind==="good"?reaction*Math.sin(Math.PI*Math.min(1,reactionTime/920)):0,
@@ -280,8 +355,9 @@ function mountTeacherMotion(photo,teacher){
       if(next!=="good" && (next!=="guide" || performance.now()-reactionAt<1800))return;
       kind=next;reactionAt=performance.now();schedule();
     },
-    speak(text){speaking=String(text);voiceStart=performance.now();boundary=null;schedule()},
-    word(index){if(Number.isInteger(index))boundary={index,time:performance.now()}},
+    speak(context,clip,started){
+      speaking={context,started,samples:clip.getChannelData(0),rate:clip.sampleRate};schedule();
+    },
     stop(){speaking=null;schedule()},
     dispose(){
       disposed=true;clear();photo.removeEventListener("load",initialise);
@@ -386,6 +462,14 @@ export function mountRecitation(root,data){
   }
   const reading=add("div","",reader);reading.className="recite-reading";
   const rail=add("nav","",reading);rail.className="recite-rail";rail.setAttribute("aria-label","Jump to an ayah");rail.hidden=true;
+  const scoreCard=add("div","",reading);scoreCard.className="recite-score";scoreCard.hidden=true;
+  scoreCard.setAttribute("role","group");scoreCard.setAttribute("aria-label","Word match score");
+  const scoreTotals={};
+  for(const label of ["Matched","Flagged","Unverified"]){
+    const metric=add("span","",scoreCard);metric.dataset.result=label.toLowerCase();
+    scoreTotals[label.toLowerCase()]=add("strong","0",metric);
+    metric.append(document.createTextNode(" "+label.toLowerCase()));
+  }
   const filters=add("div","",reading);filters.className="recite-filters";filters.setAttribute("aria-label","Highlight Tajwid rules");
   const progress=add("progress","",reading);progress.className="recite-position";progress.hidden=true;
   progress.setAttribute("aria-label","Current word in the passage");
@@ -408,8 +492,8 @@ export function mountRecitation(root,data){
     updateMemory();
     followWord();
   };
-  const speech=window.speechSynthesis;
   const speechLabel=add("label","Spoken praise (headphones) ",controls);
+  const previewVoice=add("button","Test voice",controls);previewVoice.className="recite-open-review";
   const textLabel=add("label","Text size ",controls);
   const textSize=add("select","",textLabel);
   for(const size of ["Standard","Large","Extra large"]){
@@ -423,34 +507,60 @@ export function mountRecitation(root,data){
     try{localStorage.setItem("al-muallim-recitation-text-size",textSize.value)}catch{}
     followWord();
   };
-  speechLabel.hidden=!speech || typeof SpeechSynthesisUtterance!=="function";
+  const PraiseContext=window.AudioContext||window.webkitAudioContext;
+  const praiseURL=data.avatar&&new URL("praise-"+(data.teacherId==="omar"?"omar":"noor")+".mp3",
+    new URL(data.avatar,document.baseURI));
+  speechLabel.hidden=previewVoice.hidden=!PraiseContext || !praiseURL;
   const voiceEnabled=add("input","",speechLabel);voiceEnabled.type="checkbox";
-  let voiceLine=null,spoken=null,quietSince=null;
+  let voiceLine=false,spoken=null,quietSince=null,praiseContext=null,praiseAudio=null,lastPraise=-Infinity;
+  function unlockPraise(){
+    if(!PraiseContext || !praiseURL)return;
+    praiseContext??=new PraiseContext();
+    if(praiseContext.state!=="running")void praiseContext.resume().catch(()=>{});
+    praiseAudio??=fetch(praiseURL,{signal:abort.signal}).then(response=>{
+      if(!response.ok)throw Error("Praise audio unavailable");
+      return response.arrayBuffer();
+    }).then(bytes=>praiseContext.decodeAudioData(bytes)).catch(()=>{
+      praiseAudio=null;return null;
+    });
+  }
   function cancelVoice(){
-    voiceLine=null;
-    if(spoken){speech.cancel();spoken=null}
+    voiceLine=false;
+    if(spoken){spoken.stop();spoken=null}
     teacherMotion?.stop();speakingStatus.hidden=true;
   }
-  voiceEnabled.onchange=()=>{if(!voiceEnabled.checked)cancelVoice()};
-  function praiseInPause(){
-    if(!voiceLine || !mic || closing || !voiceEnabled.checked || quietSince===null ||
-       performance.now()-quietSince<450)return;
-    const voice=speech.getVoices().find(v=>v.localService && /^en(?:-|$)/i.test(v.lang));
-    if(voice && performance.now()<voiceLine.until){
-      const utterance=new SpeechSynthesisUtterance(voiceLine.text);
-      utterance.voice=voice;
-      utterance.onstart=()=>{
-        if(spoken!==utterance)return;
-        teacherMotion?.speak(utterance.text);speakingStatus.hidden=false;
-      };
-      utterance.onboundary=event=>{if(spoken===utterance)teacherMotion?.word(event.charIndex)};
-      utterance.onend=utterance.onerror=()=>{
-        if(spoken!==utterance)return;
-        spoken=null;teacherMotion?.stop();speakingStatus.hidden=true;
-      };
-      spoken=utterance;speech.speak(utterance);
+  voiceEnabled.onchange=()=>{
+    if(voiceEnabled.checked)unlockPraise();
+    else cancelVoice();
+  };
+  previewVoice.onclick=()=>{
+    unlockPraise();teacherMotion?.react("good");
+    void playPraise(true);
+  };
+  async function playPraise(preview=false){
+    if(spoken || !praiseContext)return;
+    const clip=await praiseAudio;
+    if(dead || spoken || (preview?(mic||opening):!voiceEnabled.checked))return;
+    if(!clip || praiseContext.state!=="running"){
+      if(preview)status.textContent="Voice is unavailable. Check your media volume and tap Test voice again.";
+      return;
     }
-    voiceLine=null;
+    const source=praiseContext.createBufferSource();source.buffer=clip;source.connect(praiseContext.destination);
+    spoken=source;lastPraise=performance.now();
+    source.onended=()=>{
+      source.disconnect();
+      if(spoken!==source)return;
+      spoken=null;teacherMotion?.stop();speakingStatus.hidden=true;
+    };
+    const started=praiseContext.currentTime;
+    source.start(started);teacherMotion?.speak(praiseContext,clip,started);speakingStatus.hidden=false;
+  }
+  function praiseInPause(){
+    const now=performance.now();
+    if(!voiceLine || !mic || closing || !voiceEnabled.checked || quietSince===null ||
+       now-quietSince<380 || now-lastPraise<4500)return;
+    voiceLine=false;
+    void playPraise();
   }
   function say(kind,message,extra="",measurement=null){
     if(kind==="good" || (kind==="guide" && coach.dataset.state!==kind))teacherMotion?.react(kind);
@@ -540,11 +650,11 @@ export function mountRecitation(root,data){
   const report=add("section","",reviewPane);root.append(drill,historyPanel,tech);tech.append(save);
   const metrics=add("section","",tech);
   let reference,clearAudit,tracker,autoState;
-  let sdk,engine,session,mic,prepared,interval,url,dead=false,opening=false,closing=false;
+  let sdk,engine,engineTask,session,mic,prepared,interval,healthTimer,url,dead=false,opening=false,closing=false;
   const abort=new AbortController();
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
   let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
-  const ayahButtons=new Map();
+  const ayahButtons=new Map(),ayahLines=new Map();
   const hintsByWord=new Map(),revealedWords=new Set(),previewByAyah=new Map();
   for(const word of data.preview||[]){
     const ayah=String(word.ayah);
@@ -581,7 +691,7 @@ export function mountRecitation(root,data){
     }
   }
   function drawPassage(){
-    canvas.replaceChildren();wordNodes.clear();lit=null;rail.replaceChildren();ayahButtons.clear();currentAyah=null;
+    canvas.replaceChildren();wordNodes.clear();lit=null;rail.replaceChildren();ayahButtons.clear();ayahLines.clear();currentAyah=null;
     const verses=reference?.ayahs.filter(a=>a.s===selection.surah&&a.a>=selection.first&&a.a<=selection.end);
     const rows=verses||[...previewByAyah].map(([ayah,items])=>({s:data.surah,a:Number(ayah),w:items.map(item=>item.ar)}));
     rail.hidden=rows.length<2;
@@ -591,6 +701,7 @@ export function mountRecitation(root,data){
     for(const row of rows){
       const line=add("div","",canvas);line.className="recite-line";
       line.dataset.ayah=row.a;
+      ayahLines.set(row.s+":"+row.a,line);
       if(rows.length>1){
         const jump=add("button",String(row.a),rail);
         jump.setAttribute("aria-label","Jump to ayah "+row.a);
@@ -662,6 +773,28 @@ export function mountRecitation(root,data){
     }
     return true;
   }
+  function paintScore(result,finished=false){
+    for(const [ref,counts] of result.verses){
+      const state=counts.flagged?"flagged":!counts.unverified?"matched":
+        finished && counts.matched?"unverified":"";
+      const line=ayahLines.get(ref),button=ayahButtons.get(ref.split(":")[1]);
+      if(line)line.dataset.result=state;
+      if(button){
+        button.dataset.result=state;
+        button.setAttribute("aria-label","Jump to ayah "+ref.split(":")[1]+
+          " · "+counts.matched+" matched, "+counts.flagged+" flagged, "+counts.unverified+" unverified");
+      }
+    }
+    for(const [key,node] of wordNodes){
+      const state=result.words.get(key);
+      if(node.dataset.result!==state)node.dataset.result=state||"";
+      if(blind.checked && state==="matched" && !revealedWords.has(key)){
+        revealedWords.add(key);updateMemoryWord(key,node);
+      }
+    }
+    for(const key of Object.keys(result.totals))scoreTotals[key].textContent=result.totals[key];
+    scoreCard.hidden=false;
+  }
   drawPassage();
   const loadReference=()=>awaitRecorderStep(verifiedReference(abort.signal),60000,abort.signal,modelHelp).then(value=>{
     if(!dead){reference=value;drawPassage();refresh()}return value;
@@ -675,20 +808,55 @@ export function mountRecitation(root,data){
     });
   }
   let referenceTask=fetchRules();
+  function warmModel(){
+    if(engine)return Promise.resolve(engine);
+    if(engineTask)return engineTask;
+    engineTask=(async()=>{
+      if(!reference && !(await referenceTask)){
+        referenceTask=fetchRules();
+        if(!(await referenceTask))throw Error(modelHelp);
+      }
+      if(dead)throw Error(modelHelp);
+      const ready=await awaitRecorderStep(sdk.createTilawa({
+        reference,tier:"lite",threads:1,providers:["wasm"],recordEvidence:true,signal:abort.signal,
+        onProgress(event){
+          if(dead || mic)return;
+          if(event.stage==="model" && !event.fromCache && event.total>0){
+            const percent=Math.round(event.fraction*100);
+            loading("Downloading speech model · "+percent+"%");
+            busy.max=100;busy.value=percent;
+          }else if(event.stage==="warmup"){
+            busy.removeAttribute("value");
+            loading("Starting on-device recognition…");
+          }
+        },
+      }),90000,abort.signal,modelHelp,lateEngine=>lateEngine.dispose());
+      if(dead){await ready.dispose();throw Error(modelHelp)}
+      engine=ready;
+      if(!opening){busy.hidden=true;status.textContent="Ready to recite. Audio stays on this device."}
+      return engine;
+    })().catch(error=>{
+      if(!dead && !opening){busy.hidden=true;status.textContent="Speech model paused. Tap Start reciting to retry."}
+      throw error;
+    }).finally(()=>{engineTask=null});
+    return engineTask;
+  }
   function prepare(){
     start.disabled=true;
     loading("Preparing the recorder…");
     const moduleTask=import("https://esm.sh/@tilawa/core@1.0.0-rc.0/web?bundle&deps=onnxruntime-web@1.30.0");
     return awaitRecorderStep(moduleTask,45000,abort.signal,modelHelp).then(module=>{
-      if(dead)return;sdk=module;status.textContent="Ready to recite. Audio stays on this device.";
+      if(dead)return;
+      sdk=module;loading("Preparing the speech model…");
+      void warmModel().catch(()=>{});
     }).catch(()=>{if(!dead)status.textContent="The recorder could not load. Check your connection and tap to retry."})
-      .finally(()=>{if(!dead){busy.hidden=true;start.disabled=false}});
+      .finally(()=>{if(!dead){if(!sdk)busy.hidden=true;start.disabled=false}});
 
   }
   void prepare();
   refresh();
-  let wake,raw,rawCount,interrupted=false;
-  let samples,count=0;
+  let wake,raw,captureInput,interrupted=false;
+  let samples,count=0,score=null;
   function clearRecording(){
     if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
@@ -696,30 +864,48 @@ export function mountRecitation(root,data){
     revealedWords.clear();updateMemory();progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
     save.hidden=player.hidden=reviewRecording.hidden=true;
+    score=null;scoreCard.hidden=true;
+    for(const line of ayahLines.values())delete line.dataset.result;
+    for(const [ayah,button] of ayahButtons){delete button.dataset.result;button.setAttribute("aria-label","Jump to ayah "+ayah)}
+    for(const node of wordNodes.values())delete node.dataset.result;
   }
   async function finish(){
     if(!mic||closing)return;
-    closing=true;stop.disabled=true;clearTimeout(interval);
-    cancelVoice();spotlight(null);say("ready","Recording complete. Listen back or start another recitation.");
+    closing=true;stop.disabled=true;clearTimeout(interval);clearInterval(healthTimer);
+    const pendingPraise=voiceLine;voiceLine=false;
+    spotlight(null);say("ready","Recording complete. Listen back or start another recitation.");
     const current=mic;mic=null;
     try{
-      await current.stop();
+      await current.stop().catch(()=>{interrupted=true});
       if(dead)return;
-      if(!count){say("ready",readyCue);status.textContent="No audio was captured. Try again when you are ready.";return}
+      if(!captureInput.length){say("ready",readyCue);status.textContent="No audio was captured. Try again when you are ready.";return}
       const evidence=session.evidence();
       autoState=tracker.ingest(evidence,samples.subarray(0,count));
-      url=URL.createObjectURL(pcmWave(raw.subarray(0,Math.min(rawCount,count))));
+      const captured=raw.subarray(0,captureInput.length);
+      url=URL.createObjectURL(pcmWave(captured));
       player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
       status.textContent=interrupted?"Recording interrupted. The captured portion is ready for playback.":"Recording ready for playback.";
 
       const result=passageAudit(reference,selection,evidence,samples.subarray(0,count));
+      score.complete(autoState.completed);
+      score.audit(result.words);
+      const outcome=score.snapshot();
+      result.score=outcome.totals;
+      paintScore(outcome,true);
+      if(!interrupted && [...outcome.verses.values()].some(verse=>verse.matched&&!verse.flagged&&!verse.unverified)){
+        say("good","Every word matched in at least one ayah.");
+        if(pendingPraise || performance.now()-lastPraise>4500)void playPraise();
+      }else if(!interrupted && pendingPraise){
+        say("good","Well done on your stretch.");
+        void playPraise();
+      }
       const sessionId=crypto.randomUUID();
-      if(!interrupted && result.matched){
+      if(!interrupted && (result.matched || Array.from(outcome.verses.values()).some(v=>v.matched||v.flagged))){
         const verses=new Map();
-        for(const w of result.words){
-          const v=verses.get(w.ayah)||{s:selection.surah,a:w.ayah,supported:0,unresolved:0,timing:0,flags:[]};
-          if(w.interval)v.supported++;else v.unresolved++;
-          verses.set(w.ayah,v);
+        for(const [ref,v] of outcome.verses){
+          if(!v.matched && !v.flagged)continue;
+          const ayah=Number(ref.split(":")[1]);
+          verses.set(ayah,{s:selection.surah,a:ayah,supported:v.matched,unresolved:v.unverified+v.flagged,timing:0,flags:[]});
         }
         for(const n of autoState.notes.values()){
           const v=verses.get(Number(n.ref.split(":")[1]));if(v)v.timing++;
@@ -729,7 +915,7 @@ export function mountRecitation(root,data){
       const saveFlag=(!interrupted&&result.matched&&history)?(w,skill)=>{
         history.flag(sessionId,selection.surah,w.ayah,w.index+1,skill);refresh();
       }:null;
-      const drawWord=renderAudit(report,result,samples.subarray(0,count),selection,add,abort.signal,autoState,false,saveFlag,raw.subarray(0,rawCount),metrics,hintsByWord);
+      const drawWord=renderAudit(report,result,samples.subarray(0,count),selection,add,abort.signal,autoState,false,saveFlag,captured,metrics,hintsByWord);
       clearAudit=drawWord;
       if(!blind.checked && result.matched>0 && result.matched<result.words.length && !interrupted)status.textContent="Underlined words are worth another listen.";
       spotlight(null);
@@ -748,7 +934,7 @@ export function mountRecitation(root,data){
       }
       updateMemory();
     }catch{if(!dead)status.textContent="Recording interrupted. Please try again."}
-    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
+    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;previewVoice.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
   }
   blind.onchange=()=>{revealedWords.clear();updateMemory()};
   stop.onclick=()=>void finish();
@@ -757,6 +943,7 @@ export function mountRecitation(root,data){
     opening=true;start.disabled=true;
     try{
       if(!sdk){await prepare();return}
+      if(voiceEnabled.checked)unlockPraise();
       // iPad requires AudioContext.resume and getUserMedia in the tap itself.
       loading("1 of 2 · Requesting microphone. Allow access when prompted.");
       const policy=document.permissionsPolicy||document.featurePolicy;
@@ -764,56 +951,74 @@ export function mountRecitation(root,data){
       if(!navigator.mediaDevices?.getUserMedia)throw Error(micHelp);
       prepared=sdk.prepareMicrophone();
       await awaitRecorderStep(prepared.stream,15000,abort.signal,"Microphone did not respond within 15 seconds. "+micHelp);
-      loading("2 of 2 · Loading the speech model. The first download can take a minute.");
-      if(!reference && !(await referenceTask)){
-        referenceTask=fetchRules();
-        if(!(await referenceTask))throw Error(modelHelp);
-      }
-      if(dead)return;
       if(!engine){
-        engine=await awaitRecorderStep(sdk.createTilawa({reference,tier:"lite",threads:1,providers:["wasm"],recordEvidence:true,signal:abort.signal}),
-          90000,abort.signal,modelHelp,lateEngine=>lateEngine.dispose());
+        loading("Preparing the speech model · the first download may take a minute.");
+        await warmModel();
       }
       if(dead)return;
       tracker=continuousTracker(reference,selection);autoState=null;
-      interrupted=false;blind.disabled=true;drill.disabled=true;
+      interrupted=false;blind.disabled=true;drill.disabled=true;previewVoice.disabled=true;
       const capture=prepared;
       void navigator.wakeLock?.request("screen").then(lock=>{
         if(dead||closing||prepared!==capture)void lock.release();else wake=lock;
       }).catch(()=>{});
-      clearRecording();samples=new Float32Array(16000*90);count=rawCount=0;raw=new Float32Array(samples.length);
+      clearRecording();samples=new Float32Array(16000*90);count=0;raw=new Float32Array(samples.length);
+      score=recitationScore([...wordNodes.keys()]);
 
       const take=engine.startMemorization({surah:selection.surah,fromAyah:selection.first,toAyah:selection.end},
         {confirm:{after:"next-word"},minConfidence:.60});
       session=take;
-      let heard=null,lastMadd=null,feedbackUntil=0,hasWordLock=false,allowPassageMatch=true;
-      let resumeAfter=0,lastCoachAt=-Infinity;
+      let heard=null,lastMadd=null,feedbackUntil=0,allowPassageMatch=true;
+      let resumeAfter=0,lastCoachAt=-Infinity,lastLock=-Infinity,lastAudio=performance.now();
+      let lastMove=lastAudio,lastSpeech=-Infinity,loudness=-60;
+      const praisedVerses=new Set();
+      const recordStatus="Recording on this device · up to 90 seconds";
+      function accept(word){
+        heard=word;
+        if(spotlight(word)){
+          lastMove=performance.now();
+          if(lastMove>=feedbackUntil)guide();
+        }
+      }
       function guide(){
         const hint=hintsByWord.get(heard.ref+":"+heard.word)?.[0];
         say(hint?"guide":"listening",hint?.tip||"Keep reciting at your natural pace.",
           "Ayah "+heard.ref.split(":")[1]+" · word "+heard.word);
       }
+      function updateScore(praise){
+        const outcome=score.snapshot();
+        paintScore(outcome);
+        if(!praise)return;
+        for(const [ref,verse] of outcome.verses){
+          if(verse.unverified || verse.flagged || praisedVerses.has(ref))continue;
+          praisedVerses.add(ref);
+          feedbackUntil=performance.now()+1800;
+          say("good","Every word matched in ayah "+ref.split(":")[1]+".");
+          if(voiceEnabled.checked)voiceLine=true;
+        }
+      }
       take.subscribe(event=>{
-        if(dead||closing||session!==take||event.type!=="position")return;
+        if(dead||session!==take)return;
+        if(score.event(event) && !closing)updateScore(event.type==="position" && trackedWord(event,selection));
+        if(closing||event.type!=="position")return;
         const word=trackedWord(event,selection);
         if(word){
-          hasWordLock=true;
-          heard=word;
-          if(spotlight(word)&&performance.now()>=feedbackUntil)guide();
+          lastLock=count/16;allowPassageMatch=true;
+          accept(word);
         }else if(event.state==="lost" || (event.state==="locked" && !event.hold)){
-          hasWordLock=false;
+          lastLock=-Infinity;
           allowPassageMatch=event.state==="lost";
-          resumeAfter=count/16;
-          heard=null;
-          spotlight(null);
-          say("listening","Listening for the selected passage.");
+          resumeAfter=Math.max(0,count/16-350);
+        }else if(event.state==="ambiguous" || event.state==="acquiring"){
+          allowPassageMatch=true;
         }
       });
       take.onAudio((pcm,ms)=>{
         if(dead||session!==take)return;
         const at=Math.round(ms*16);
-        if(at!==count||at>=samples.length)return;
-        const part=pcm.subarray(0,samples.length-at);samples.set(part,at);count+=part.length;
+        if(at<0||at>=samples.length)return;
+        const part=pcm.subarray(0,samples.length-at);
+        samples.set(part,at);count=Math.max(count,at+part.length);
       });
       function coachFromEvidence(){
         if(dead||closing||session!==take)return;
@@ -821,14 +1026,15 @@ export function mountRecitation(root,data){
         if(now-lastCoachAt<40)return;
         lastCoachAt=now;
         autoState=tracker.ingest(take.evidence(),samples.subarray(0,count));
-        const {madd,position}=autoState;
+        const {madd,position,completed}=autoState;
         // A short phrase may match the selected passage before the SDK can
         // distinguish it across the whole Quran. Keep a later SDK lock first.
-        if(!hasWordLock && allowPassageMatch && position && position.end>resumeAfter && count/16-position.end<1500){
-          heard=position;
-          if(spotlight(position)&&now>=feedbackUntil)guide();
+        if(count/16-lastLock>800 && allowPassageMatch && position &&
+           position.end>Math.max(resumeAfter,lastLock-250) && count/16-position.end<1500){
+          accept(position);
         }
-        if(madd && madd!==lastMadd && heard?.ref===madd.site.ref && Math.abs(heard.word-madd.site.word)<=1 &&
+        if(allowPassageMatch && score.complete(completed))updateScore(true);
+        if(madd && madd!==lastMadd && [heard,position].some(word=>word?.ref===madd.site.ref && Math.abs(word.word-madd.site.word)<=1) &&
            count/16-madd.end<2500){
           lastMadd=madd;
           feedbackUntil=now+2200;
@@ -838,32 +1044,20 @@ export function mountRecitation(root,data){
             madd.result==="short"?"Hold that long vowel a little longer.":"Try a shorter hold on that long vowel.";
           say(madd.result==="good"?"good":"guide",message,
             "About "+madd.counts.toFixed(1)+" counts · target "+target,madd);
-          if(madd.result==="good"&&voiceEnabled.checked)voiceLine={text:message,until:now+1800};
+          if(madd.result==="good"&&voiceEnabled.checked)voiceLine=true;
         }else if(feedbackUntil && now>=feedbackUntil){
           feedbackUntil=0;
           if(heard)guide();
         }
         praiseInPause();
       }
-      const condition=microphoneConditioner();
-      const input={
-        get state(){return take.state},
-        end:()=>take.end(),
-        pushAudio:async(pcm,rate)=>{
-          if(dead||session!==take)return Promise.resolve([]);
-          const n=Math.min(pcm.length,raw.length-rawCount);
-          if(n<=0)return Promise.resolve([]);
-          const chunk=pcm.subarray(0,n);
-          raw.set(chunk,rawCount);rawCount+=n;
-          const events=await take.pushAudio(condition(chunk),rate);
-          coachFromEvidence();
-          return events;
-        }
-      };
+      captureInput=recitationInput(take,raw,raw.length,microphoneConditioner(),coachFromEvidence);
       loading("Starting audio capture…");
-      mic=await awaitRecorderStep(engine.listen(input,{prepared,vad:false,onLevel:db=>{
-        if(db< -47)quietSince??=performance.now();
-        else quietSince=null;
+      mic=await awaitRecorderStep(engine.listen(captureInput,{prepared,vad:false,onLevel:db=>{
+        const now=performance.now();lastAudio=now;
+        loudness=Math.max(db,loudness-.25);
+        if(db< -43 || (db< -30 && db<loudness-14))quietSince??=now;
+        else{quietSince=null;lastSpeech=now}
       },onError:()=>{
         if(session===take){interrupted=true;if(mic)void finish()}
       }}),15000,abort.signal,"Audio capture did not start. "+micHelp,lateMic=>lateMic.stop());
@@ -872,11 +1066,20 @@ export function mountRecitation(root,data){
       stream.getAudioTracks().forEach(track=>track.addEventListener("ended",lost,{once:true}));
       if(dead){await finish();return}
       interval=setTimeout(()=>void finish(),90000);stop.disabled=false;
+      healthTimer=setInterval(()=>{
+        const now=performance.now();
+        const message=now-lastAudio>2800?"Microphone signal paused. Stop and start again if it does not return.":
+          captureInput.backlog>1800?"Speech model catching up. Allow a short pause.":
+          now-lastSpeech<500 && now-lastMove>3200?"Listening for your place. Try repeating the last word.":recordStatus;
+        if(message!==status.textContent)status.textContent=message;
+        if(now-lastAudio<500)praiseInPause();
+      },450);
       start.hidden=true;stop.hidden=false;progress.hidden=false;
+      paintScore(score.snapshot());
       teacherMotion?.react("guide");
       if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
-      status.textContent="Recording on this device · up to 90 seconds";
-    }catch(error){blind.disabled=false;spotlight(null);
+      status.textContent=recordStatus;
+    }catch(error){blind.disabled=false;previewVoice.disabled=false;spotlight(null);
       say("ready",readyCue);
       await wake?.release().catch(()=>{});wake=null;session?.dispose();session=null;prepared?.release();prepared=null;
       if(!dead){
@@ -892,7 +1095,8 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;void leaveView();abort.abort();clearTimeout(interval);cancelAnimationFrame(followFrame);clearRecording();teacherMotion?.dispose();prepared?.release();
+    dead=true;void leaveView();abort.abort();clearTimeout(interval);clearInterval(healthTimer);cancelAnimationFrame(followFrame);clearRecording();
+    teacherMotion?.dispose();void praiseContext?.close().catch(()=>{});prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };

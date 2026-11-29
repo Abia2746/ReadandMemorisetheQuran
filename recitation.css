@@ -146,3 +146,15 @@
 .recite-canvas.memory .recite-word{min-height:.95em}
 .timing-lab .recite-hint-toggle{background:#2a243a;color:#f9e3ca;border-color:#a593bc;font-weight:600}
 .timing-lab .recite-hint-toggle[aria-pressed=true]{background:#efc39d;color:#251528}
+
+.recite-score{display:flex;flex-wrap:wrap;gap:.4rem .85rem;color:#ded6e9;font:.82rem/1.45 system-ui}
+.recite-score span{padding:.23rem .52rem;border-radius:.48rem;border:1px solid #9b8eac53}
+.recite-score [data-result=matched]{color:#baf2cd;border-color:#7edfac70}
+.recite-score [data-result=flagged]{color:#ffc3c6;border-color:#ff9a9e80}
+.recite-score strong{font-variant-numeric:tabular-nums}
+.recite-line[data-result=matched]{border-inline-start:3px solid #6fdda2}
+.recite-line[data-result=flagged]{border-inline-start:3px solid #ff929e}
+.recite-line[data-result=unverified]{border-inline-start:3px solid #d6b274}
+.timing-lab .recite-rail button[data-result=matched]{background:#294536;color:#c6f3d8;border-color:#7bdda8}
+.timing-lab .recite-rail button[data-result=flagged]{background:#542b36;color:#ffd2d6;border-color:#ef8696}
+.recite-word[data-result=flagged]{border-bottom:2px solid #f4919d}
