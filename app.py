@@ -247,6 +247,8 @@ def fetch_passage(surah, start_ayah, end_ayah, reciter_folder, language="en", tr
         )
         for word in verse_words:
             item = dict(word)
+            if language == "en" and not item.get("english"):
+                item["english"] = item.get("en", "")
             item["letters"] = [
                 {"text": grapheme, "marks": harakah_labels(grapheme)}
                 for grapheme in split_arabic_graphemes(word["ar"])
