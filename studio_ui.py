@@ -21,6 +21,7 @@ from recording_bundle import load_recording_bundle
 from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local
 
 _ROOT = Path(__file__).resolve().parent
+SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
 RECORDING_JS, RECORDING_CSS = load_recording_bundle()
 _STUDIO_CSS = RECORDING_CSS + (
     (_ROOT / "studio.css").read_text(encoding="utf-8")

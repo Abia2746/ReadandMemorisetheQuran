@@ -36,7 +36,19 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-from studio_ui import render_studio
+@st.cache_resource
+def _load_studio(source_mtime):
+    import importlib
+    import studio_ui
+
+    # Community Cloud can rerun this entry point while retaining imported
+    # modules from the preceding checkout.
+    if getattr(studio_ui, "SOURCE_MTIME", None) != source_mtime:
+        studio_ui = importlib.reload(studio_ui)
+    return studio_ui.render_studio
+
+
+render_studio = _load_studio(pathlib.Path(__file__).with_name("studio_ui.py").stat().st_mtime_ns)
 
 QURAN_API = "https://api.quran.com/api/v4"
 EVERY_AYAH = "https://everyayah.com/data"
