@@ -250,7 +250,7 @@ function mountTeacherMotion(photo,teacher){
   const landmarks=teacherLandmarks[teacher];
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   let frame=0,blinkTimer=0,disposed=false,gl=null,scene=null,lastDraw=-Infinity;
-  let blinkAt=-Infinity,reactionAt=-Infinity,kind="",speaking=null;
+  let blinkAt=-Infinity,reactionAt=-Infinity,kind="",speaking=null,boundaryAt=-Infinity,boundaryShape=0;
   const surface=document.createElement("canvas");
   surface.className="recite-teacher-frame";surface.setAttribute("aria-hidden","true");
   const clear=()=>{clearTimeout(blinkTimer);cancelAnimationFrame(frame);frame=0};
@@ -285,13 +285,13 @@ function mountTeacherMotion(photo,teacher){
       aperture=Math.min(.85,Math.sqrt(power/Math.max(1,count))*2.8);
       rounded=aperture*.22;
       scene.aperture+=(aperture-scene.aperture)*.65;
-    }else scene.aperture=scene.aperture>.005?scene.aperture*.66:0;
+    }else if(now-boundaryAt<180){const phase=(now-boundaryAt)/180;scene.aperture=boundaryShape*Math.sin(Math.PI*phase);rounded=boundaryShape*.25;}else scene.aperture=scene.aperture>.005?scene.aperture*.66:0;
     gl.uniform4f(scene.expression,closed,kind==="good"?reaction:0,
       kind==="good"?reaction*Math.sin(Math.PI*Math.min(1,reactionTime/920)):0,
       kind==="guide"?reaction:0);
     gl.uniform2f(scene.speech,scene.aperture,rounded);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-    if(blinkTime<285 || reactionTime<reactionDuration || speaking || scene.aperture)schedule();
+    if(blinkTime<285 || reactionTime<reactionDuration || speaking || now-boundaryAt<180 || scene.aperture)schedule();
   }
   function initialise(){
     if(disposed || !landmarks || reduced.matches || scene || !photo.naturalWidth)return;
@@ -358,7 +358,8 @@ function mountTeacherMotion(photo,teacher){
     speak(context,clip,started){
       speaking={context,started,samples:clip.getChannelData(0),rate:clip.sampleRate};schedule();
     },
-    stop(){speaking=null;schedule()},
+    boundary(word){boundaryAt=performance.now();boundaryShape=/[ومبف]/u.test(word)? .24:.42;schedule();},
+    stop(){speaking=null;boundaryAt=-Infinity;schedule()},
     dispose(){
       disposed=true;clear();photo.removeEventListener("load",initialise);
       document.removeEventListener("visibilitychange",visibility);reduced.removeEventListener("change",visibility);
@@ -531,7 +532,7 @@ export function mountRecitation(root,data){
   function cancelVoice(){
     voiceLine=false;
     if(utterance){utterance=null;synth?.cancel();clearTimeout(voiceTimer);}
-    if(spoken){spoken.stop();spoken=null}
+    if(spoken){try{spoken.stop()}catch{}spoken=null}
     teacherMotion?.stop();speakingStatus.hidden=true;
   }
   voiceEnabled.onchange=()=>{
@@ -545,11 +546,12 @@ export function mountRecitation(root,data){
   async function playPraise(preview=false){
     if(spoken || utterance)return;
     const voice=arabicVoice();
-    if(voice && !dead && (preview?!(mic||opening):voiceEnabled.checked)){
+    if(voice && typeof SpeechSynthesisUtterance!=="undefined" && !dead && (preview?!(mic||opening):voiceEnabled.checked)){
       const phrase=coach.dataset.state==="quiet"?"لا أسمع صوتك بوضوح":coach.dataset.state==="guide"?"خذ وقتك":preview?"السلام عليكم، ما شاء الله، أحسنت":"ما شاء الله، بارك الله فيك";
       const u=new SpeechSynthesisUtterance(phrase);u.voice=voice;u.lang=voice.lang;u.rate=.88;utterance=u;
       const done=()=>{if(utterance!==u)return;utterance=null;clearTimeout(voiceTimer);teacherMotion?.stop();speakingStatus.hidden=true;};
       u.onstart=()=>{if(utterance===u){speakingStatus.hidden=false;lastPraise=performance.now();}};
+      u.onboundary=e=>{if(utterance===u)teacherMotion?.boundary(phrase.slice(e.charIndex,e.charIndex+(e.charLength||1)));};
       u.onend=done;u.onerror=done;voiceTimer=setTimeout(()=>{if(utterance===u){synth.cancel();done();}},12000);synth.speak(u);return;
     }
     if(!praiseContext)return;
@@ -1040,7 +1042,7 @@ export function mountRecitation(root,data){
       function coachFromEvidence(){
         if(dead||closing||session!==take)return;
         const now=performance.now();
-        if(now-lastCoachAt<40)return;
+        if(now-lastCoachAt<65)return;
         lastCoachAt=now;
         autoState=tracker.ingest(take.evidence(),samples.subarray(0,count));
         const {madd,position,completed}=autoState;
