@@ -268,8 +268,8 @@ function mountTeacherMotion(photo,teacher){
     if(now-lastDraw<28){schedule();return}
     lastDraw=now;
     const blinkTime=now-blinkAt;
-    const blink=blinkTime<95?teacherExpression(blinkTime,380):
-      1-teacherExpression(blinkTime-95,575);
+    const blink=blinkTime<95?Math.sin(Math.PI/2*Math.max(0,blinkTime)/95):
+      Math.cos(Math.PI/2*Math.min(1,(blinkTime-95)/190));
     const closed=blinkTime>=0 && blinkTime<285?blink:0;
     const reactionTime=Math.max(0,now-reactionAt);
     const reactionDuration=kind==="good"?1600:1200;
@@ -282,8 +282,8 @@ function mountTeacherMotion(photo,teacher){
       for(let i=at;i<Math.min(samples.length,at+rate*.025);i+=4){
         power+=samples[i]*samples[i];count++;
       }
-      aperture=Math.min(.85,Math.sqrt(power/Math.max(1,count))*4);
-      rounded=at>rate*.42?.45:0;
+      aperture=Math.min(.85,Math.sqrt(power/Math.max(1,count))*2.8);
+      rounded=aperture*.22;
       scene.aperture+=(aperture-scene.aperture)*.65;
     }else scene.aperture=scene.aperture>.005?scene.aperture*.66:0;
     gl.uniform4f(scene.expression,closed,kind==="good"?reaction:0,
@@ -454,6 +454,7 @@ export function mountRecitation(root,data){
   const coachBody=add("div","",coach);coachBody.className="recite-coach-body";
   const coachName=add("span",data.teacherName||"Recitation coach",coachBody);coachName.className="recite-coach-name";
   const cue=add("p","",coachBody);cue.className="recite-cue";cue.setAttribute("aria-live","polite");cue.setAttribute("aria-atomic","true");
+  const bubble=add("p","",coachBody);bubble.lang="ar";bubble.dir="rtl";bubble.hidden=true;Object.assign(bubble.style,{border:"1px solid #d7ad6055",borderRadius:"12px",padding:"8px 12px",color:"#f6d994",margin:"6px 0",fontSize:"1.1rem"});
   const detail=add("p","",coachBody);detail.className="recite-coach-detail";detail.hidden=true;
   const rhythm=add("div","",coachBody);rhythm.className="recite-rhythm";rhythm.hidden=true;
   rhythm.setAttribute("aria-hidden","true");
@@ -577,6 +578,9 @@ export function mountRecitation(root,data){
       }
     }
     coach.dataset.state=kind;
+    const arabic=kind==="good"?"ما شاء الله، أحسنت":kind==="listening"?"أنا أستمع إليك":kind==="quiet"?"لا أسمع صوتك بوضوح":kind==="guide"?"خذ وقتك":"";
+    if(bubble.textContent!==arabic)bubble.textContent=arabic;
+    bubble.hidden=!arabic;
   }
   const readyCue="Start when you’re ready. I’ll follow your place and show Tajweed cues as you recite.";
   say("ready",readyCue);
@@ -787,7 +791,7 @@ export function mountRecitation(root,data){
     }
     for(const [key,node] of wordNodes){
       const state=result.words.get(key);
-      if(node.dataset.result!==state)node.dataset.result=state||"";
+      if(node.dataset.result!==state){node.dataset.result=state||"";node.style.backgroundColor=state==="matched"?"#20553a":state==="flagged"?"#692c38":"";node.style.color=state==="matched"?"#b5f4c8":state==="flagged"?"#ffc0c6":"";}
       if(blind.checked && state==="matched" && !revealedWords.has(key)){
         revealedWords.add(key);updateMemoryWord(key,node);
       }
@@ -1029,7 +1033,7 @@ export function mountRecitation(root,data){
         const {madd,position,completed}=autoState;
         // A short phrase may match the selected passage before the SDK can
         // distinguish it across the whole Quran. Keep a later SDK lock first.
-        if(count/16-lastLock>800 && allowPassageMatch && position &&
+        if(count/16-lastLock>400 && allowPassageMatch && position &&
            position.end>Math.max(resumeAfter,lastLock-250) && count/16-position.end<1500){
           accept(position);
         }
@@ -1072,6 +1076,8 @@ export function mountRecitation(root,data){
           captureInput.backlog>1800?"Speech model catching up. Allow a short pause.":
           now-lastSpeech<500 && now-lastMove>3200?"Listening for your place. Try repeating the last word.":recordStatus;
         if(message!==status.textContent)status.textContent=message;
+        if(now-lastAudio>2800 || (quietSince!==null && now-quietSince>6500 && now>=feedbackUntil)){say("quiet","I can’t hear you clearly. Recite when ready.");}
+        else if(coach.dataset.state==="quiet" && quietSince===null){if(heard)guide();else say("listening","I’m listening.");}
         if(now-lastAudio<500)praiseInPause();
       },450);
       start.hidden=true;stop.hidden=false;progress.hidden=false;
