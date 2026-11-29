@@ -1085,7 +1085,8 @@ if destination == "practice":
     meta = {"s": surah, "a": ayah, "end": end_ayah, "xp": xp, "streak": streak}
     surah_arabic, surah_english = SURAH_TITLES.get(surah, ("القرآن الكريم", f"Surah {surah}"))
     teacher_name = "Ustadha Noor" if st.session_state.teacher_gender == "Female" else "Ustadh Omar"
-    avatar = "app/static/noor.jpeg" if st.session_state.teacher_gender == "Female" else "app/static/omar.jpeg"
+    teacher_id = "noor" if st.session_state.teacher_gender == "Female" else "omar"
+    avatar = f"app/static/{teacher_id}.jpeg"
 
     # Small MP3 clips can be inspected by the on-device Quran model; if a clip is
     # too long or the source is unreachable, ordinary source-matched timings remain.
@@ -1109,6 +1110,7 @@ if destination == "practice":
             word_counts=track_word_counts,
             mode="blind" if st.session_state.recite_from_memory else "full",
             teacher_name=teacher_name,
+            teacher_id=teacher_id,
             avatar=avatar,
             surah_arabic=surah_arabic,
             surah_english=surah_english,

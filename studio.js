@@ -741,7 +741,7 @@ export default function(component) {
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
         countsCsv:D.countsCsv,blind:D.mode==="blind",preview:words.map(w=>w.ar),
-        passageName:D.surahEnglish,teacherName:D.teacherName,avatar:D.avatar});
+        passageName:D.surahEnglish,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
     }
     if(live && (tab==="journey"||tab==="listen"||tab==="room"||tab==="quiz"||tab==="review"))void stopLive();
     if((tab==="room"||tab==="quiz"||tab==="review") && !audio.paused)audio.pause();

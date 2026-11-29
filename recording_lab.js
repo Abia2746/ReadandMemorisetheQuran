@@ -90,6 +90,74 @@ export function trackedWord(event,selection){
   return {ref:word.surah+":"+word.ayah,word:word.word};
 }
 
+// The two existing portraits share a 2:3 crop. Coordinates are on a 340 × 510
+// copy of each photo and keep the motion local to the eyelids and lips.
+const teacherFeatures={
+  noor:{eyes:[[128,152],[182,153]],mouth:[150,211]},
+  omar:{eyes:[[135,147],[195,150]],mouth:[162,201]},
+};
+
+function animateTeacher(portrait,photo,features){
+  if(!features)return ()=>{};
+  const layer=document.createElement("canvas");
+  layer.width=340;layer.height=510;layer.setAttribute("aria-hidden","true");
+  const ctx=layer.getContext("2d");
+  if(!ctx)return ()=>{};
+  portrait.append(layer);
+  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  let frame=0,timer=0,blinkStart=null,voiceStart=null,wordStart=null;
+  function warp(cx,cy,width,height,amount){
+    for(let x=-width;x<width;x+=3){
+      const band=Math.min(3,width-x);
+      const center=x+band/2;
+      const fade=Math.cos(center/width*Math.PI/2)**2;
+      // Stretch or compress the feature around its centre, blending into
+      // the untouched photo at the margins of the patch.
+      for(let y=-height;y<height;y+=2){
+        const shift=offset=>offset+amount*fade*offset*(1-Math.abs(offset)/height);
+        const top=shift(y),bottom=shift(y+2);
+        const scale=photo.naturalWidth/340;
+        ctx.drawImage(photo,(cx+x)*scale,(cy+top)*scale,band*scale,(bottom-top)*scale,
+          cx+x,cy+y,band,2);
+      }
+    }
+  }
+  function draw(now){
+    frame=0;
+    if(reduced.matches || !photo.complete || !photo.naturalWidth){layer.hidden=true;return}
+    const blink=blinkStart===null?0:Math.max(0,Math.sin(Math.PI*Math.min(1,(now-blinkStart)/160)));
+    if(blinkStart!==null && now-blinkStart>=160)blinkStart=null;
+    const pulse=wordStart===null?0:Math.max(0,1-(now-wordStart)/170);
+    const speaking=voiceStart===null?0:.33+.35*Math.sin((now-voiceStart)/53)**2+.3*pulse;
+    layer.hidden=blinkStart===null && voiceStart===null;
+    if(layer.hidden)return;
+    ctx.drawImage(photo,0,0,340,510);
+    for(const [x,y] of features.eyes)if(blink>.01)warp(x,y,20,11,blink*1.5);
+    if(speaking){
+      const [x,y]=features.mouth;
+      warp(x,y,29,16,-speaking*.55);
+      ctx.beginPath();ctx.ellipse(x,y,10+speaking*3,.5+speaking*1.7,0,0,Math.PI*2);
+      ctx.fillStyle="#482620";ctx.fill();
+    }
+    scheduleFrame();
+  }
+  function scheduleFrame(){if(!frame)frame=requestAnimationFrame(draw)}
+  function nextBlink(){
+    timer=setTimeout(()=>{
+      if(!document.hidden && !reduced.matches){blinkStart=performance.now();scheduleFrame()}
+      nextBlink();
+    },3100+Math.random()*2500);
+  }
+  layer.hidden=true;nextBlink();
+  return action=>{
+    if(action==="dispose"){clearTimeout(timer);cancelAnimationFrame(frame);return}
+    if(action==="speak"){voiceStart=wordStart=performance.now()}
+    if(action==="word")wordStart=performance.now();
+    if(action==="stop")voiceStart=null;
+    scheduleFrame();
+  };
+}
+
 export function mountRecitation(root,data){
   root.replaceChildren();
   const add=(tag,text,parent=root)=>{
@@ -99,40 +167,88 @@ export function mountRecitation(root,data){
   const toolbar=add("div","",reader);toolbar.className="recite-toolbar";
   const passage=add("div",data.passageName||"Live recitation",toolbar);passage.className="recite-passage";
   const fullscreen=add("button","Full screen",toolbar);
+  fullscreen.className="recite-fullscreen";
   const dialog=add("dialog","");dialog.className="recite-dialog";dialog.setAttribute("aria-label","Full-screen recitation");
-  fullscreen.hidden=typeof dialog.showModal!=="function";
-  fullscreen.onclick=()=>{
-    if(dialog.open){dialog.close();return}
-    dialog.append(reader);
-    dialog.showModal();
-    fullscreen.textContent="Exit full screen";
-    fullscreen.focus();
+  const nativeRequest=reader.requestFullscreen
+    ?()=>reader.requestFullscreen({navigationUI:"hide"})
+    :reader.webkitRequestFullscreen?.bind(reader);
+  const nativeExit=document.exitFullscreen||document.webkitExitFullscreen;
+  let viewPending=false;
+  function nativeActive(){
+    const scope=reader.getRootNode();
+    return scope.fullscreenElement===reader || document.webkitFullscreenElement===reader ||
+      reader.matches(":is(:fullscreen, :-webkit-full-screen)");
+  }
+  function updateView(){
+    if(dead)return;
+    const native=nativeActive();
+    reader.dataset.view=native?"native":dialog.open?"focus":"page";
+    fullscreen.textContent=native?"Exit full screen":dialog.open?"Exit focus view":"Full screen";
     followWord();
+  }
+  function leaveView(){
+    if(nativeActive())return Promise.resolve(nativeExit?.call(document)).catch(()=>{});
+    if(dialog.open)dialog.close();
+    return Promise.resolve();
+  }
+  fullscreen.hidden=!nativeRequest && typeof dialog.showModal!=="function";
+  fullscreen.onclick=async()=>{
+    if(viewPending)return;
+    viewPending=true;
+    try{
+      if(nativeActive()||dialog.open){await leaveView();return}
+      if(nativeRequest){
+        try{
+          await nativeRequest();
+          updateView();
+          return;
+        }catch{/* The embedding page or browser may withhold native fullscreen. */}
+      }
+      if(!dead && typeof dialog.showModal==="function"){
+        dialog.append(reader);
+        dialog.showModal();
+        updateView();
+        fullscreen.focus();
+      }
+    }finally{viewPending=false}
   };
+  reader.addEventListener("fullscreenchange",updateView);
+  reader.addEventListener("webkitfullscreenchange",updateView);
   dialog.addEventListener("close",()=>{
     if(dead)return;
     root.insertBefore(reader,dialog);
-    fullscreen.textContent="Full screen";
-    fullscreen.focus();followWord();
+    updateView();fullscreen.focus();
   });
 
   const coach=add("section","",reader);coach.className="recite-coach";
   const portrait=add("div","",coach);portrait.className="recite-portrait";
+  const portraitMotion=add("div","",portrait);portraitMotion.className="recite-portrait-motion";
+  let animateFace=()=>{};
   if(data.avatar){
-    const photo=add("img","",portrait);photo.src=data.avatar;photo.alt="";
+    const photo=add("img","",portraitMotion);photo.src=data.avatar;photo.alt="";
+    animateFace=animateTeacher(portraitMotion,photo,teacherFeatures[data.teacherId]);
   }
   const coachBody=add("div","",coach);coachBody.className="recite-coach-body";
   const coachName=add("span",data.teacherName||"Recitation coach",coachBody);coachName.className="recite-coach-name";
   const cue=add("p","",coachBody);cue.className="recite-cue";cue.setAttribute("aria-live","polite");cue.setAttribute("aria-atomic","true");
   const detail=add("p","",coachBody);detail.className="recite-coach-detail";detail.hidden=true;
-  const filters=add("div","",reader);filters.className="recite-filters";filters.setAttribute("aria-label","Highlight Tajwid rules");
-  const progress=add("progress","",reader);progress.className="recite-position";progress.hidden=true;
+  const reading=add("div","",reader);reading.className="recite-reading";
+  const filters=add("div","",reading);filters.className="recite-filters";filters.setAttribute("aria-label","Highlight Tajwid rules");
+  const progress=add("progress","",reading);progress.className="recite-position";progress.hidden=true;
   progress.setAttribute("aria-label","Current word in the passage");
-  const canvas=add("div","",reader);canvas.className="recite-canvas";canvas.dir="rtl";canvas.lang="ar";canvas.tabIndex=0;
+  const canvas=add("div","",reading);canvas.className="recite-canvas";canvas.dir="rtl";canvas.lang="ar";canvas.tabIndex=0;
   canvas.setAttribute("aria-label","Qur’an passage");
-  const footer=add("div","",reader);footer.className="recite-footer";
+  const footer=add("div","",reading);footer.className="recite-footer";
   const controls=add("div","",footer);controls.className="recite-controls";
   const start=add("button","Start reciting",controls),stop=add("button","Stop recording",controls);
+  const reviewRecording=add("button","Review recording",controls);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
+  reviewRecording.onclick=async()=>{
+    await leaveView();
+    requestAnimationFrame(()=>{
+      player.focus({preventScroll:true});
+      player.scrollIntoView({block:"center"});
+    });
+  };
   const blindLabel=add("label","Recite from memory ",controls);
   const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
   const speech=window.speechSynthesis;
@@ -143,6 +259,7 @@ export function mountRecitation(root,data){
   function cancelVoice(){
     voiceLine=null;
     if(spoken){speech.cancel();spoken=null}
+    animateFace("stop");
   }
   voiceEnabled.onchange=()=>{if(!voiceEnabled.checked)cancelVoice()};
   function praiseInPause(){
@@ -152,7 +269,9 @@ export function mountRecitation(root,data){
     if(voice && performance.now()<voiceLine.until){
       const utterance=new SpeechSynthesisUtterance(voiceLine.text);
       utterance.voice=voice;
-      utterance.onend=utterance.onerror=()=>{if(spoken===utterance)spoken=null};
+      utterance.onstart=()=>{if(spoken===utterance)animateFace("speak")};
+      utterance.onboundary=()=>{if(spoken===utterance)animateFace("word")};
+      utterance.onend=utterance.onerror=()=>{if(spoken===utterance){spoken=null;animateFace("stop")}};
       spoken=utterance;speech.speak(utterance);
     }
     voiceLine=null;
@@ -170,6 +289,10 @@ export function mountRecitation(root,data){
   const status=add("p","Audio stays in this browser. Maximum session length is 90 seconds.",footer);
   status.className="recite-status";
   status.setAttribute("role","status");
+  const focusNote=add("p","Browser controls stay visible in Focus view.",footer);focusNote.className="recite-focus-note";
+  if(navigator.maxTouchPoints>1 && /iPad|Macintosh/.test(navigator.userAgent)){
+    focusNote.textContent="For a toolbar-free view on iPad, use Safari’s Share menu → Add to Home Screen. Turn on Open as Web App if shown.";
+  }
   const busy=add("progress","",footer);busy.hidden=true;busy.setAttribute("aria-label","Preparing recorder");
   const micHelp="Open this app directly in Safari, allow Microphone in Website Settings, then tap to retry.";
   const modelHelp="The speech model did not load. Check your connection and tap to retry.";
@@ -323,22 +446,21 @@ export function mountRecitation(root,data){
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
     canvas.classList.remove("memory","blind-review");progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
-    save.hidden=player.hidden=true;
+    save.hidden=player.hidden=reviewRecording.hidden=true;
   }
   async function finish(){
     if(!mic||closing)return;
     closing=true;stop.disabled=true;clearTimeout(interval);
-    cancelVoice();spotlight(null);say("ready","Recording ended. You can review the words and replay your audio below.");
+    cancelVoice();spotlight(null);say("ready","Recording complete. Listen back or start another recitation.");
     canvas.classList.remove("memory");for(const node of wordNodes.values())node.removeAttribute("aria-hidden");
-    if(dialog.open)dialog.close();
     const current=mic;mic=null;
     try{
       await current.stop();
       if(dead)return;
-      if(!count){status.textContent="No audio was captured. Try again when you are ready.";return}
+      if(!count){say("ready",readyCue);status.textContent="No audio was captured. Try again when you are ready.";return}
       autoState=tracker.ingest(session.evidence(),samples.subarray(0,count));
       url=URL.createObjectURL(pcmWave(raw.subarray(0,Math.min(rawCount,count))));
-      player.src=save.href=url;player.hidden=save.hidden=false;
+      player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
       status.textContent=interrupted?"Recording interrupted. The captured portion is ready for playback.":"Recording ready for playback.";
 
       const evidence=session.evidence();
@@ -515,7 +637,7 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;if(dialog.open)dialog.close();abort.abort();clearTimeout(interval);clearRecording();prepared?.release();
+    dead=true;void leaveView();abort.abort();clearTimeout(interval);clearRecording();animateFace("dispose");prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };
