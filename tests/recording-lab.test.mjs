@@ -20,7 +20,17 @@ test('isolated-vowel calibration excludes outliers and adapts to later durations
  for(let i=0;i<7;i++)m.calibrate(200);assert.equal(m.acousticBeat(),200);
 });
 
-import {awaitRecorderStep} from "../recording_lab.js";
+import {awaitRecorderStep,trackedWord} from "../recording_lab.js";
+test("live word highlighting follows only the strongest locked location inside the selection",()=>{
+  const selection={surah:2,first:59,end:61};
+  const inside={word:{surah:2,ayah:60,word:3}};
+  const outside={word:{surah:2,ayah:58,word:4}};
+  const event={type:"position",state:"locked",observed:[inside]};
+  assert.deepEqual(trackedWord(event,selection),{ref:"2:60",word:3});
+  assert.equal(trackedWord({...event,observed:[outside,inside]},selection),null);
+  assert.equal(trackedWord({...event,state:"ambiguous"},selection),null);
+  assert.equal(trackedWord({...event,hold:"start"},selection),null);
+});
 test("stalled startup times out and disposes a late listener exactly once",async()=>{
   const signal=new AbortController().signal;
   let complete,released=0;

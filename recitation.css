@@ -3,14 +3,35 @@
 .timing-lab button,.timing-lab summary,.timing-lab label{min-height:44px;cursor:pointer;font:inherit}
 .timing-lab button{padding:.65rem 1rem;border:1px solid #9f9168;border-radius:2rem;color:#F5EFE6;background:#30291f}
 .timing-lab button:disabled{opacity:.55;cursor:default}
-.recite-controls,.recite-summary{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin-block:1rem}
+.recite-reader{display:flex;flex-direction:column;gap:.65rem;min-width:0}
+.recite-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.recite-passage{font-size:clamp(1.12rem,2.5vw,1.5rem);font-weight:700}
+.recite-coach{display:flex;align-items:center;gap:.85rem;padding:.75rem .95rem;border:1px solid #655338;
+  border-radius:1rem;background:linear-gradient(105deg,#392c1d,#282017);min-height:5.2rem}
+.recite-portrait{position:relative;display:grid;place-items:center;flex:0 0 auto;width:3.45rem;height:3.45rem;
+  border:2px solid #a18451;border-radius:50%;background:#4a3823;color:#ead49b}
+.recite-portrait:empty::before{content:"✦";font-size:1.4rem}
+.recite-portrait img{width:100%;height:100%;object-fit:cover;object-position:center 30%;border-radius:inherit}
+.recite-coach-body{min-width:0}
+.recite-coach-name{color:#f0cf8d;font-weight:750;font-size:.83rem}
+.recite-coach .recite-cue{margin:0;color:#fff5e4;font-size:clamp(.95rem,2.3vw,1.12rem);font-weight:680;line-height:1.35}
+.recite-coach .recite-coach-detail{margin:.15rem 0 0;color:#e1ccaa;font-size:.8rem}
+.recite-coach[data-state=listening] .recite-portrait{animation:recite-pulse 2.4s ease-in-out infinite}
+.recite-coach[data-state=guide]{border-color:#ca9f59}
+.recite-coach[data-state=good]{border-color:#8bc7a7;background:linear-gradient(105deg,#294233,#1d2922)}
+.recite-coach[data-state=good] .recite-coach-name{color:#b5e6c8}
+.recite-coach[data-state=good] .recite-portrait{border-color:#a5ddba;animation:recite-affirm .65s ease-out}
+.recite-coach[data-state=good] .recite-portrait::after{content:"✓";position:absolute;right:-.23rem;bottom:-.18rem;
+  display:grid;place-items:center;width:1.35rem;height:1.35rem;border-radius:50%;background:#a5ddba;color:#16291e;font-weight:900}
+@keyframes recite-affirm{0%{transform:scale(.9)}45%{transform:scale(1.14);box-shadow:0 0 0 8px #8ee1ae3b}}
+.recite-controls,.recite-summary{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .8rem;margin-block:.4rem}
+.recite-status{margin:.15rem 0;color:#d5c3a7;font-size:.83rem}
 .timing-lab .recite-controls,.timing-lab .recite-controls label{background:#1A1612;color:#F5EFE6}
 .recite-controls input{accent-color:#D4AF37}
 .recite-controls label{display:inline-flex;align-items:center;gap:.5rem}
 .timing-lab .recite-controls button{background:#D4AF37;color:#1A1612;font-weight:700}
 .recite-canvas{line-height:2.25;font:clamp(1.7rem,5vw,2.6rem)/2.25 Amiri,"Scheherazade New",serif}
 .recite-word{display:inline-block;padding:0 .18em;border-radius:.3em}
-.recite-word.current{background:#ead89f}
 .recite-word.review{border-bottom:2px dotted #af632d}
 .recite-canvas.memory .recite-word:not(.current){filter:blur(7px);user-select:none}
 .recite-summary span{background:#352d22;border-radius:2rem;padding:.45rem .8rem}
@@ -20,10 +41,13 @@
 .recite-filters{display:flex;gap:.4rem;overflow-x:auto;padding:.25rem 2px .75rem}
 .recite-filters button{flex:none;font-size:.84rem}
 .recite-filters [aria-pressed=true]{color:#fff8dc;background:#493b1c;border-color:#493b1c}
-.recite-canvas{padding:clamp(.85rem,4vw,2.2rem);border-radius:1.15rem;background:#1a1612;color:#F5EFE6;text-align:center}
+.recite-canvas{min-height:0;max-height:min(58vh,35rem);max-height:min(58svh,35rem);
+  overflow:auto;overscroll-behavior-y:contain;scrollbar-color:#9c7e4b #211913;
+  padding:clamp(.65rem,2.5vw,1.65rem);border:1px solid #594930;border-radius:1.15rem;background:#17130f;color:#F5EFE6;text-align:center}
 .recite-line+.recite-line{border-top:1px solid #463c30;margin-top:.5rem;padding-top:.6rem}
 .recite-word{vertical-align:middle;min-width:44px;min-height:44px;margin:.18em .04em;line-height:1.85;transition:background-color .16s,color .16s}
-.recite-word.current{background:#534322;box-shadow:inset 0 -2px #d4af37;color:white}
+.recite-word.current{background:#f4d580;box-shadow:inset 0 -4px #ba8429,0 0 0 2px #f4d58050;color:#20170b}
+.recite-word.current [data-rule]{color:#352411}
 .recite-ayah{display:inline-block;font:normal .8rem/2 sans-serif;border:1px solid #857352;color:#e5cf9e;border-radius:50%;min-width:2em;vertical-align:middle}
 .recite-labels{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem}
 .recite-labels small{font:600 .68rem/1.45 system-ui}
@@ -38,7 +62,7 @@
 .recite-position,.timing-lab progress{width:100%;height:.35rem;accent-color:#a67d16}
 .recite-controls button:not([hidden]):last-child{animation:recite-pulse 2s ease-in-out infinite}
 @keyframes recite-pulse{50%{box-shadow:0 0 0 4px #d4af3738}}
-@media(prefers-reduced-motion:reduce){.recite-word,.recite-controls button{transition:none;animation:none!important}}
+@media(prefers-reduced-motion:reduce){.recite-word,.recite-controls button,.recite-coach .recite-portrait{transition:none;animation:none!important}}
 .recite-word[role=button]{cursor:pointer}
 .timing-lab .recite-card h4{font:1.8rem/1.8 Amiri,"Scheherazade New",serif;margin:0}
 .recite-card button{margin:.25rem .35rem .25rem 0}
@@ -46,3 +70,13 @@
 .timing-lab summary{display:list-item;align-content:center}
 
 .recite-word.filtered:not(.current):not(.review){background:#393125}
+
+.timing-lab .recite-dialog{box-sizing:border-box;position:fixed;inset:0;margin:0;
+  width:100%;max-width:none;height:100%;height:100dvh;max-height:none;
+  padding:max(.65rem,env(safe-area-inset-top)) max(.8rem,env(safe-area-inset-right))
+    max(.65rem,env(safe-area-inset-bottom)) max(.8rem,env(safe-area-inset-left));
+  border:0;background:#1a1612;color:#F5EFE6;overflow:auto}
+.recite-dialog::backdrop{background:#1a1612}
+.recite-dialog .recite-reader{height:100%;max-width:78rem;margin-inline:auto}
+.recite-dialog .recite-canvas{flex:1;min-height:5rem;max-height:none}
+.recite-dialog .recite-reader>:not(.recite-canvas){flex-shrink:0}

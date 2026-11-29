@@ -50,3 +50,35 @@ test("delayed short-vowel measurements use the preceding pace and wait for silen
   const after=tracker.ingest(evidence,pcm);
   assert.equal(after.notes.get(15).short,true);
 });
+
+test("live Madd feedback requires a measured vowel, stable pace and following sound",()=>{
+  const p="بَتِجُدَسِقُكَنااضِط";
+  const reference={ayahs:[{s:1,a:1,p,o:[0,14,18],w:["تمرين","ناد","اختبار"]}]};
+  function measure(duration,{confidence=.99,silent=false,complete=true,calibrated=true}={}){
+    const tracker=continuousTracker(reference,{surah:1,first:1,end:1});
+    const pcm=new Float32Array(4*16000),phonemes=[];
+    let ms=0;
+    for(let i=0;i<p.length;i++){
+      const phone=p[i];
+      const isMadd=phone==="ا";
+      const vowel=isMadd||"َُِ".includes(phone);
+      const length=isMadd?duration/2:vowel?(calibrated?100:20):40;
+      if(vowel && !(isMadd&&silent)){
+        for(let j=ms*16;j<(ms+length)*16;j++)pcm[j]=.12*Math.sin(j*.087);
+      }
+      const center=ms+Math.floor(length/2);
+      phonemes.push({p:phone,start:vowel?center-5:ms,end:vowel?center+4:ms+length-1,
+        conf:isMadd?confidence:.99});
+      ms+=length;
+    }
+    const next=p.indexOf("ا")+2;
+    return tracker.ingest([{frameMs:1,phonemes:complete?phonemes:phonemes.slice(0,next)}],pcm).madd;
+  }
+  assert.equal(measure(200)?.result,"good");
+  assert.equal(measure(100)?.result,"short");
+  assert.equal(measure(320)?.result,"long");
+  assert.equal(measure(200,{complete:false}),null);
+  assert.equal(measure(200,{confidence:.6}),null);
+  assert.equal(measure(200,{silent:true}),null);
+  assert.equal(measure(200,{calibrated:false}),null);
+});

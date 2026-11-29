@@ -83,26 +83,94 @@ export function awaitRecorderStep(task,ms,signal,message,releaseLate){
   });
 }
 
+export function trackedWord(event,selection){
+  const word=event?.observed?.[0]?.word;
+  if(event?.type!=="position" || event.state!=="locked" || event.hold || !word ||
+     word.surah!==selection.surah || word.ayah<selection.first || word.ayah>selection.end)return null;
+  return {ref:word.surah+":"+word.ayah,word:word.word};
+}
+
 export function mountRecitation(root,data){
   root.replaceChildren();
   const add=(tag,text,parent=root)=>{
     const el=document.createElement(tag);el.textContent=text;parent.appendChild(el);return el;
   };
-  const filters=add("div","");filters.className="recite-filters";filters.setAttribute("aria-label","Highlight Tajwid rules");
-  const progress=add("progress","");progress.className="recite-position";progress.hidden=true;
+  const reader=add("section","");reader.className="recite-reader";reader.setAttribute("aria-label","Live recitation");
+  const toolbar=add("div","",reader);toolbar.className="recite-toolbar";
+  const passage=add("div",data.passageName||"Live recitation",toolbar);passage.className="recite-passage";
+  const fullscreen=add("button","Full screen",toolbar);
+  const dialog=add("dialog","");dialog.className="recite-dialog";dialog.setAttribute("aria-label","Full-screen recitation");
+  fullscreen.hidden=typeof dialog.showModal!=="function";
+  fullscreen.onclick=()=>{
+    if(dialog.open){dialog.close();return}
+    dialog.append(reader);
+    dialog.showModal();
+    fullscreen.textContent="Exit full screen";
+    fullscreen.focus();
+    followWord();
+  };
+  dialog.addEventListener("close",()=>{
+    if(dead)return;
+    root.insertBefore(reader,dialog);
+    fullscreen.textContent="Full screen";
+    fullscreen.focus();followWord();
+  });
+
+  const coach=add("section","",reader);coach.className="recite-coach";
+  const portrait=add("div","",coach);portrait.className="recite-portrait";
+  if(data.avatar){
+    const photo=add("img","",portrait);photo.src=data.avatar;photo.alt="";
+  }
+  const coachBody=add("div","",coach);coachBody.className="recite-coach-body";
+  const coachName=add("span",data.teacherName||"Recitation coach",coachBody);coachName.className="recite-coach-name";
+  const cue=add("p","",coachBody);cue.className="recite-cue";cue.setAttribute("aria-live","polite");cue.setAttribute("aria-atomic","true");
+  const detail=add("p","",coachBody);detail.className="recite-coach-detail";detail.hidden=true;
+  const filters=add("div","",reader);filters.className="recite-filters";filters.setAttribute("aria-label","Highlight Tajwid rules");
+  const progress=add("progress","",reader);progress.className="recite-position";progress.hidden=true;
   progress.setAttribute("aria-label","Current word in the passage");
-  const canvas=add("div","");canvas.className="recite-canvas";canvas.dir="rtl";canvas.lang="ar";
-  const controls=add("div","");controls.className="recite-controls";
+  const canvas=add("div","",reader);canvas.className="recite-canvas";canvas.dir="rtl";canvas.lang="ar";canvas.tabIndex=0;
+  canvas.setAttribute("aria-label","Qur’an passage");
+  const footer=add("div","",reader);footer.className="recite-footer";
+  const controls=add("div","",footer);controls.className="recite-controls";
+  const start=add("button","Start reciting",controls),stop=add("button","Stop recording",controls);
   const blindLabel=add("label","Recite from memory ",controls);
   const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
-  const start=add("button","Bismillah, I recite",controls),stop=add("button","Stop recording",controls);
-
-  const bar=add("progress","");bar.hidden=true;bar.setAttribute("aria-label","Madd counts");
-  const elapsed=add("output","");stop.hidden=true;start.disabled=true;
+  const speech=window.speechSynthesis;
+  const speechLabel=add("label","Spoken praise (headphones) ",controls);
+  speechLabel.hidden=!speech || typeof SpeechSynthesisUtterance!=="function";
+  const voiceEnabled=add("input","",speechLabel);voiceEnabled.type="checkbox";
+  let voiceLine=null,spoken=null,quietSince=null;
+  function cancelVoice(){
+    voiceLine=null;
+    if(spoken){speech.cancel();spoken=null}
+  }
+  voiceEnabled.onchange=()=>{if(!voiceEnabled.checked)cancelVoice()};
+  function praiseInPause(){
+    if(!voiceLine || !mic || closing || !voiceEnabled.checked || quietSince===null ||
+       performance.now()-quietSince<450)return;
+    const voice=speech.getVoices().find(v=>v.localService && /^en(?:-|$)/i.test(v.lang));
+    if(voice && performance.now()<voiceLine.until){
+      const utterance=new SpeechSynthesisUtterance(voiceLine.text);
+      utterance.voice=voice;
+      utterance.onend=utterance.onerror=()=>{if(spoken===utterance)spoken=null};
+      spoken=utterance;speech.speak(utterance);
+    }
+    voiceLine=null;
+  }
+  function say(kind,message,extra=""){
+    if(coach.dataset.state!==kind || cue.textContent!==message)cue.textContent=message;
+    if(detail.textContent!==extra)detail.textContent=extra;
+    detail.hidden=!extra;
+    coach.dataset.state=kind;
+  }
+  const readyCue="Start when you’re ready. I’ll follow your place and show Tajweed cues as you recite.";
+  say("ready",readyCue);
+  stop.hidden=true;start.disabled=true;
   stop.disabled=true;
-  const status=add("p","Audio stays in this browser. Maximum session length is 90 seconds.");
+  const status=add("p","Audio stays in this browser. Maximum session length is 90 seconds.",footer);
+  status.className="recite-status";
   status.setAttribute("role","status");
-  const busy=add("progress","");busy.hidden=true;busy.setAttribute("aria-label","Preparing recorder");
+  const busy=add("progress","",footer);busy.hidden=true;busy.setAttribute("aria-label","Preparing recorder");
   const micHelp="Open this app directly in Safari, allow Microphone in Website Settings, then tap to retry.";
   const modelHelp="The speech model did not load. Check your connection and tap to retry.";
   function loading(message){status.textContent=message;busy.hidden=false}
@@ -203,18 +271,31 @@ export function mountRecitation(root,data){
     }
     applyFilter();progress.max=Math.max(1,ordinal);progress.value=0;
   }
+  function followWord(){
+    if(!lit)return;
+    const view=canvas.getBoundingClientRect(),word=lit.getBoundingClientRect();
+    if(word.bottom>view.bottom-24 || word.top<view.top+16){
+      canvas.scrollTo({top:canvas.scrollTop+word.top-view.top-canvas.clientHeight*.27,
+        behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    }
+  }
   function spotlight(position){
     const next=position&&wordNodes.get(position.ref+":"+position.word);
-    if(lit===next)return;
+    if(lit===next)return false;
     if(lit && canvas.classList.contains("memory"))lit.setAttribute("aria-hidden","true");
     lit?.classList.remove("current");lit?.removeAttribute("aria-current");lit=next;
-    if(lit){lit.removeAttribute("aria-hidden");lit.classList.add("current");lit.setAttribute("aria-current","location");progress.value=Number(lit.dataset.ordinal)}
+    if(lit){
+      lit.removeAttribute("aria-hidden");lit.classList.add("current");lit.setAttribute("aria-current","location");
+      progress.value=Number(lit.dataset.ordinal);
+      followWord();
+    }
+    return true;
   }
   drawPassage();
   const loadReference=()=>awaitRecorderStep(verifiedReference(abort.signal),60000,abort.signal,modelHelp).then(value=>{
     if(!dead){reference=value;drawPassage();refresh()}return value;
   });
-  const ruleNotice=add("p","Loading rule labels…");root.insertBefore(ruleNotice,filters);
+  const ruleNotice=add("p","Loading rule labels…",footer);ruleNotice.className="recite-status";
   function fetchRules(){
     ruleNotice.hidden=false;
     return loadReference().then(value=>{ruleNotice.hidden=true;return value}).catch(()=>{
@@ -238,6 +319,7 @@ export function mountRecitation(root,data){
   let wake,raw,rawCount,interrupted=false;
   let samples,count=0;
   function clearRecording(){
+    cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
     canvas.classList.remove("memory","blind-review");progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
@@ -246,7 +328,9 @@ export function mountRecitation(root,data){
   async function finish(){
     if(!mic||closing)return;
     closing=true;stop.disabled=true;clearTimeout(interval);
+    cancelVoice();spotlight(null);say("ready","Recording ended. You can review the words and replay your audio below.");
     canvas.classList.remove("memory");for(const node of wordNodes.values())node.removeAttribute("aria-hidden");
+    if(dialog.open)dialog.close();
     const current=mic;mic=null;
     try{
       await current.stop();
@@ -289,7 +373,7 @@ export function mountRecitation(root,data){
       }
       canvas.classList.toggle("blind-review",blind.checked && result.matched>0);
     }catch{if(!dead)status.textContent="Recording interrupted. Please try again."}
-    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;bar.hidden=true;elapsed.textContent="";canvas.classList.remove("memory");start.disabled=dead;refresh();if(dead)await engine?.dispose();}
+    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;canvas.classList.remove("memory");start.disabled=dead;refresh();if(dead)await engine?.dispose();}
   }
   blind.onchange=()=>{if(!blind.checked)canvas.classList.remove("blind-review")};
   stop.onclick=()=>void finish();
@@ -323,38 +407,87 @@ export function mountRecitation(root,data){
         if(dead||closing||prepared!==capture)void lock.release();else wake=lock;
       }).catch(()=>{});
       clearRecording();samples=new Float32Array(16000*90);count=rawCount=0;raw=new Float32Array(samples.length);
+      canvas.classList.toggle("memory",blind.checked);
+      if(blind.checked)for(const node of wordNodes.values())node.setAttribute("aria-hidden","true");
 
-      const take=engine.startFreeRecitation();
+      const take=engine.startMemorization({surah:selection.surah,fromAyah:selection.first,toAyah:selection.end},
+        {confirm:{after:"next-word"},minConfidence:.60});
       session=take;
+      let heard=null,lastMadd=null,feedbackUntil=0,hasWordLock=false,allowPassageMatch=true;
+      function guide(){
+        const hint=hintsByWord.get(heard.ref+":"+heard.word)?.[0];
+        say(hint?"guide":"listening",hint?.tip||"Keep reciting at your natural pace.",
+          "Ayah "+heard.ref.split(":")[1]+" · word "+heard.word);
+      }
+      take.subscribe(event=>{
+        if(dead||closing||session!==take||event.type!=="position")return;
+        const word=trackedWord(event,selection);
+        if(word){
+          hasWordLock=true;
+          heard=word;
+          if(spotlight(word)&&performance.now()>=feedbackUntil)guide();
+        }else if(event.state==="lost" || (event.state==="locked" && !event.hold)){
+          hasWordLock=false;
+          allowPassageMatch=event.state==="lost";
+          heard=null;
+          spotlight(null);
+          say("listening","Listening for the selected passage.");
+        }
+      });
       take.onAudio((pcm,ms)=>{
         if(dead||session!==take)return;
         const at=Math.round(ms*16);
         if(at!==count||at>=samples.length)return;
         const part=pcm.subarray(0,samples.length-at);samples.set(part,at);count+=part.length;
-        const now=count/16;
-        autoState=tracker.ingest(session.evidence(),samples.subarray(0,count));
-        const {beat,active,position}=autoState;
-        spotlight(position && now-position.end<450?position:null);
-        const fresh=active && now-active.last<=Math.max(240,(beat||100)*2);
-        bar.hidden=!fresh||!beat;
-        elapsed.textContent=fresh?"Hold Madd · "+(active.site.label==="Pause-dependent madd"?"2, 4 or 6":[...new Set(active.site.range)].join("–"))+" counts":"";
-        if(fresh&&beat){bar.max=active.site.range[0];bar.value=Math.min(bar.max,(now-active.start)/beat)}
       });
+      function coachFromEvidence(){
+        if(dead||closing||session!==take)return;
+        autoState=tracker.ingest(take.evidence(),samples.subarray(0,count));
+        const {madd,position}=autoState;
+        const now=performance.now();
+        // A short phrase may match the selected passage before the SDK can
+        // distinguish it across the whole Quran. Keep a later SDK lock first.
+        if(!hasWordLock && allowPassageMatch && position && count/16-position.end<1500){
+          heard=position;
+          if(spotlight(position)&&now>=feedbackUntil)guide();
+        }
+        if(madd && madd!==lastMadd && heard?.ref===madd.site.ref && Math.abs(heard.word-madd.site.word)<=1 &&
+           count/16-madd.end<2500){
+          lastMadd=madd;
+          feedbackUntil=now+2200;
+          const [min,max]=madd.site.range;
+          const target=min===max?String(min):min+"–"+max;
+          const message=madd.result==="good"?"That stretch was on target!":
+            madd.result==="short"?"Hold that long vowel a little longer.":"Try a shorter hold on that long vowel.";
+          say(madd.result==="good"?"good":"guide",message,
+            "About "+madd.counts.toFixed(1)+" counts · target "+target);
+          if(madd.result==="good"&&voiceEnabled.checked)voiceLine={text:message,until:now+1800};
+        }else if(feedbackUntil && now>=feedbackUntil){
+          feedbackUntil=0;
+          if(heard)guide();
+        }
+        praiseInPause();
+      }
       const condition=microphoneConditioner();
       const input={
         get state(){return take.state},
         end:()=>take.end(),
-        pushAudio:(pcm,rate)=>{
+        pushAudio:async(pcm,rate)=>{
           if(dead||session!==take)return Promise.resolve([]);
           const n=Math.min(pcm.length,raw.length-rawCount);
           if(n<=0)return Promise.resolve([]);
           const chunk=pcm.subarray(0,n);
           raw.set(chunk,rawCount);rawCount+=n;
-          return take.pushAudio(condition(chunk),rate);
+          const events=await take.pushAudio(condition(chunk),rate);
+          coachFromEvidence();
+          return events;
         }
       };
       loading("Starting audio capture…");
-      mic=await awaitRecorderStep(engine.listen(input,{prepared,vad:false,onError:()=>{
+      mic=await awaitRecorderStep(engine.listen(input,{prepared,vad:false,onLevel:db=>{
+        if(db< -47)quietSince??=performance.now();
+        else quietSince=null;
+      },onError:()=>{
         if(session===take){interrupted=true;if(mic)void finish()}
       }}),15000,abort.signal,"Audio capture did not start. "+micHelp,lateMic=>lateMic.stop());
       const stream=await prepared.stream;
@@ -362,10 +495,13 @@ export function mountRecitation(root,data){
       stream.getAudioTracks().forEach(track=>track.addEventListener("ended",lost,{once:true}));
       if(dead){await finish();return}
       interval=setTimeout(()=>void finish(),90000);stop.disabled=false;
-      start.hidden=true;stop.hidden=false;progress.hidden=false;canvas.classList.toggle("memory",blind.checked);
-      if(blind.checked)for(const node of wordNodes.values())node.setAttribute("aria-hidden","true");
-      status.textContent="Recording…";
-    }catch(error){blind.disabled=false;await wake?.release().catch(()=>{});wake=null;session?.dispose();session=null;prepared?.release();prepared=null;
+      start.hidden=true;stop.hidden=false;progress.hidden=false;
+      if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
+      status.textContent="Recording on this device · up to 90 seconds";
+    }catch(error){blind.disabled=false;canvas.classList.remove("memory");spotlight(null);
+      for(const node of wordNodes.values())node.removeAttribute("aria-hidden");
+      say("ready",readyCue);
+      await wake?.release().catch(()=>{});wake=null;session?.dispose();session=null;prepared?.release();prepared=null;
       if(!dead){
         if(["NotAllowedError","SecurityError"].includes(error?.name))status.textContent="Microphone access was blocked. "+micHelp;
         else if(error?.name==="NotFoundError")status.textContent="No microphone is available. Connect one and try again.";
@@ -379,7 +515,7 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;abort.abort();clearTimeout(interval);clearRecording();prepared?.release();
+    dead=true;if(dialog.open)dialog.close();abort.abort();clearTimeout(interval);clearRecording();prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };

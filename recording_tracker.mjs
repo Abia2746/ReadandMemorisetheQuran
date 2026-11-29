@@ -25,7 +25,7 @@ export function maddSites(ayah){
           range=[2,2];
         }
       }
-      if(label)for(let j=i;j<end;j++)sites.set(offset+j,{label,range,word:w+1,arabic:ayah.w[w],onset:offset+i});
+      if(label)for(let j=i;j<end;j++)sites.set(offset+j,{label,range,word:w+1,arabic:ayah.w[w],onset:offset+i,units:length});
     }
   }
   return sites;
@@ -69,13 +69,13 @@ function bandShape(pcm,ms){
   return bands.map(v=>Math.sqrt(v/total));
 }
 
-export function vowelNucleus(pcm,previous,vowel,next){
+export function vowelNucleus(pcm,previous,vowel,next,maxDuration=500){
   // Bracket the vowel by independent decoded neighbours. Measure the acoustic
   // region similar to its anchor; the CTC spike width is not a vowel duration.
   const lo=previous.end,hi=next.start;
   const mid=Math.floor((vowel.start+vowel.end)/20)*10;
   const shape=bandShape(pcm,mid);
-  if(!shape || mid<lo || mid+10>hi || hi-lo>600)return null;
+  if(!shape || mid<lo || mid+10>hi || hi-lo>maxDuration+100)return null;
   const close=t=>{
     const s=bandShape(pcm,t);
     return s && s.reduce((sum,v,i)=>sum+v*shape[i],0)>.982;
@@ -84,7 +84,27 @@ export function vowelNucleus(pcm,previous,vowel,next){
   while(a-10>=lo&&close(a-10))a-=10;
   while(b+10<=hi&&close(b))b+=10;
   const duration=b-a;
-  return duration>=30 && duration<=500?{start:a,end:b,duration}:null;
+  return duration>=30 && duration<=maxDuration?{start:a,end:b,duration}:null;
+}
+
+function maddMeasurement(pcm,run,next,durations){
+  const {site,previous,phones}=run;
+  if(site.label==="Pause-dependent madd" || durations.length<4 || !previous ||
+     previous.index!==site.onset-1 || next.index!==site.onset+site.units ||
+     phones.length!==site.units || [previous,...phones,next].some(p=>p.conf<.65))return null;
+  const beat=medianValue(durations);
+  const deviation=medianValue(durations.map(ms=>Math.abs(ms-beat)));
+  if(deviation>beat*.2)return null;
+  const vowel={start:phones[0].start,end:phones.at(-1).end};
+  const window=vowelNucleus(pcm,previous,vowel,next,2400);
+  // Require a continuous nucleus covering the first and last acoustic anchors.
+  if(!window || window.start>Math.floor(phones[0].end/10)*10 ||
+     window.end<Math.floor(phones.at(-1).start/10)*10)return null;
+  const counts=window.duration/beat;
+  const [min,max]=site.range;
+  if(counts>=min-.35 && counts<=max+.35)return {site,counts,result:"good",end:next.end};
+  if(counts<min-.85 || counts>max+.85)return {site,counts,result:counts<min?"short":"long",end:next.end};
+  return null;
 }
 
 export function continuousTracker(reference,selection){
@@ -97,7 +117,7 @@ export function continuousTracker(reference,selection){
     expected+=a.p;
   }
   const recent=[],durations=[],notes=new Map(),pending=[];
-  let cursor=-1,read=0,active=null,latest=null;
+  let cursor=-1,read=0,active=null,latest=null,madd=null;
   function ingest(evidence,pcm){
     for(;read<evidence.length;read++){
       const chunk=evidence[read];
@@ -117,10 +137,14 @@ export function continuousTracker(reference,selection){
           }
         }
         const site=sites.get(cursor);
+        if(active && active.site.onset!==site?.onset){
+          madd=maddMeasurement(pcm,active,event,durations)??madd;
+          active=null;
+        }
         if(site){
-          if(!active || active.site.onset!==site.onset)active={site,start:event.start};
-          active.last=event.end;
-        }else active=null;
+          if(!active)active={site,previous:recent.at(-2),phones:[]};
+          active.phones.push(event);
+        }
         if(recent.length<3)continue;
         const [prev,v,next]=recent.slice(-3);
         if(v.index<0||next.index!==v.index+1||prev.index!==v.index-1||
@@ -151,7 +175,7 @@ export function continuousTracker(reference,selection){
       }
     }
     const last=recent.at(-1),pos=positions.get(cursor);
-    return {position:pos && last?{...pos,end:last.end}:null,beat:durations.length>=4?medianValue(durations):null,active,notes,latest};
+    return {position:pos && last?{...pos,end:last.end}:null,beat:durations.length>=4?medianValue(durations):null,active,notes,latest,madd};
   }
   return {ingest};
 }
