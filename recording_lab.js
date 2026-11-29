@@ -103,6 +103,194 @@ export function orderedEnglishHints(arabic,preview){
   });
 }
 
+const teacherLandmarks={
+  noor:{eyes:[128,152,176,152],mouth:[150,210],face:[156,164]},
+  omar:{eyes:[137,148,186,147],mouth:[161,202],face:[164,162]},
+};
+
+const teacherFragment=`
+precision highp float;
+varying vec2 uv;
+uniform sampler2D portrait;
+uniform vec4 eyes;
+uniform vec2 mouth, face;
+uniform vec4 expression;
+uniform vec2 speech;
+const vec2 photoSize = vec2(340.0, 510.0);
+
+float falloff(vec2 p, vec2 center, vec2 extent) {
+  return 1.0 - smoothstep(.15, 1.0, length((p - center) / extent));
+}
+float eyelid(vec2 p, vec2 eye, float blink) {
+  vec2 d = p - eye - vec2(0., 1.3 * blink);
+  float rim = (1. - smoothstep(.34, 1., abs(d.x) / 20.));
+  float edge = 1. - smoothstep(.25, 1., abs(d.y) / 14.);
+  return blink * rim * edge * (clamp(d.y * 2.8, -7., 7.) + 1.3);
+}
+vec3 closedLid(vec3 color, vec2 p, vec2 eye, float blink) {
+  vec2 d=p-eye;
+  float arc=d.y-1.1+.006*d.x*d.x;
+  float coverage=(1.-smoothstep(10.,17.,abs(d.x)))*
+      (1.-smoothstep(1.4,3.6,abs(arc)))*smoothstep(.75,1.,blink);
+  vec3 skin=texture2D(portrait,vec2(p.x,eye.y-7.+arc*.40)/photoSize).rgb;
+  float crease=1.-smoothstep(.2,1.25,abs(arc));
+  return mix(color,skin*(1.-.29*crease),coverage);
+}
+void main() {
+  vec2 p = uv * photoSize;
+  float blink=expression.x, warmth=expression.y, nod=expression.z, attention=expression.w;
+  float openMouth=speech.x, rounded=speech.y;
+  vec2 moving = p;
+  moving.y -= nod * 2.3 * falloff(p, face, vec2(87., 120.));
+  moving.y += eyelid(p, eyes.xy, blink) + eyelid(p, eyes.zw, blink);
+  moving.y += attention * 1.3 * (
+      falloff(p, eyes.xy - vec2(0., 14.), vec2(22., 12.)) +
+      falloff(p, eyes.zw - vec2(0., 14.), vec2(22., 12.)));
+
+  vec2 lip=p-mouth;
+  float lips=falloff(p, mouth, vec2(35., 24.));
+  moving.x += lip.x * lips * (.30 * rounded - .10 * warmth);
+  moving.y -= max(0.,lip.y + 1.) * lips * openMouth * .62;
+  moving.y += warmth * 2.8 * (falloff(p, mouth-vec2(19.,0.), vec2(13.,13.)) +
+      falloff(p, mouth+vec2(19.,0.), vec2(13.,13.)));
+
+  vec3 color=texture2D(portrait,moving/photoSize).rgb;
+  if(blink>.75){
+    color=closedLid(color,p,eyes.xy,blink);
+    color=closedLid(color,p,eyes.zw,blink);
+  }
+  float opening=length(vec2(lip.x/(12.-3.5*rounded), (lip.y-.5)/max(.01,openMouth*4.2)));
+  float aperture=(1.-smoothstep(.50,1.,opening))*smoothstep(.13,.28,openMouth);
+  vec3 lipShade=texture2D(portrait,(mouth+vec2(4.,1.))/photoSize).rgb;
+  color=mix(color,lipShade*.45,aperture*.84);
+  gl_FragColor=vec4(color,1.0);
+}`;
+
+export function teacherExpression(elapsed,duration){
+  // Ease in, briefly hold, then settle back into the resting expression.
+  const ease=value=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)};
+  return ease(elapsed/duration*4)*ease((duration-elapsed)/duration*3);
+}
+
+function mountTeacherMotion(photo,teacher){
+  const landmarks=teacherLandmarks[teacher];
+  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  let frame=0,blinkTimer=0,disposed=false,gl=null,scene=null,lastDraw=-Infinity;
+  let blinkAt=-Infinity,reactionAt=-Infinity,kind="",speaking=null,voiceStart=0,boundary=null;
+  const surface=document.createElement("canvas");
+  surface.className="recite-teacher-frame";surface.setAttribute("aria-hidden","true");
+  const clear=()=>{clearTimeout(blinkTimer);cancelAnimationFrame(frame);frame=0};
+  function schedule(){if(scene && !frame && !disposed && !reduced.matches)frame=requestAnimationFrame(draw)}
+  function nextBlink(delay=4100+Math.random()*3800){
+    clearTimeout(blinkTimer);
+    if(!scene || disposed || reduced.matches || document.hidden)return;
+    blinkTimer=setTimeout(()=>{
+      blinkAt=performance.now();schedule();nextBlink();
+    },delay);
+  }
+  function draw(now){
+    frame=0;
+    if(!scene || disposed || reduced.matches || document.hidden)return;
+    if(now-lastDraw<28){schedule();return}
+    lastDraw=now;
+    const blinkTime=now-blinkAt;
+    const blink=blinkTime<95?teacherExpression(blinkTime,380):
+      1-teacherExpression(blinkTime-95,575);
+    const closed=blinkTime>=0 && blinkTime<285?blink:0;
+    const reactionTime=Math.max(0,now-reactionAt);
+    const reactionDuration=kind==="good"?1600:1200;
+    const reaction=teacherExpression(reactionTime,reactionDuration);
+    let aperture=0,rounded=0;
+    if(speaking){
+      const estimated=(now-voiceStart)/82;
+      const progress=boundary?boundary.index+Math.max(0,now-boundary.time)/82:estimated;
+      const character=speaking[Math.min(speaking.length-1,Math.floor(progress))]||"";
+      const emphasis=Math.sin(Math.PI*(progress%1));
+      rounded=/[ouw]/i.test(character)?.8:0;
+      aperture=/[aeiouy]/i.test(character)?(.43+.43*emphasis):
+        /[bmp\s!.,]/i.test(character)?0:(.13+.20*emphasis);
+      scene.aperture+=(aperture-scene.aperture)*.45;
+    }else scene.aperture=scene.aperture>.005?scene.aperture*.66:0;
+    gl.uniform4f(scene.expression,closed,kind==="good"?reaction:0,
+      kind==="good"?reaction*Math.sin(Math.PI*Math.min(1,reactionTime/920)):0,
+      kind==="guide"?reaction:0);
+    gl.uniform2f(scene.speech,scene.aperture,rounded);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    if(blinkTime<285 || reactionTime<reactionDuration || speaking || scene.aperture)schedule();
+  }
+  function initialise(){
+    if(disposed || !landmarks || reduced.matches || scene || !photo.naturalWidth)return;
+    try{
+      surface.width=Math.min(768,photo.naturalWidth);
+      surface.height=Math.round(surface.width*photo.naturalHeight/photo.naturalWidth);
+      gl=surface.getContext("webgl",{antialias:false,alpha:false,preserveDrawingBuffer:true});
+      if(!gl)return;
+      const program=gl.createProgram();
+      const sources=[
+        [gl.VERTEX_SHADER,"attribute vec2 p; varying vec2 uv; void main(){uv=vec2((p.x+1.)*.5,(1.-p.y)*.5);gl_Position=vec4(p,0.,1.);}"],
+        [gl.FRAGMENT_SHADER,teacherFragment],
+      ];
+      for(const [type,code] of sources){
+        const shader=gl.createShader(type);
+        gl.shaderSource(shader,code);gl.compileShader(shader);
+        if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))return;
+        gl.attachShader(program,shader);
+      }
+      gl.linkProgram(program);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))return;
+      gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+      const position=gl.getAttribLocation(program,"p");
+      gl.enableVertexAttribArray(position);gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
+      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,photo);
+      const uniform=name=>gl.getUniformLocation(program,name);
+      gl.uniform4f(uniform("eyes"),...landmarks.eyes);
+      gl.uniform2f(uniform("mouth"),...landmarks.mouth);
+      gl.uniform2f(uniform("face"),...landmarks.face);
+      gl.viewport(0,0,surface.width,surface.height);
+      scene={expression:uniform("expression"),speech:uniform("speech"),aperture:0};
+      draw(performance.now());
+      if(!surface.isConnected)photo.after(surface);
+      nextBlink(1450);
+    }catch{/* Use the original portrait if the graphics context cannot start. */}
+  }
+  function visibility(){
+    if(document.hidden || reduced.matches){
+      clear();surface.hidden=true;
+    }else{
+      initialise();surface.hidden=false;
+      schedule();nextBlink();
+    }
+  }
+  surface.addEventListener("webglcontextlost",event=>{
+    event.preventDefault();clear();scene=null;surface.hidden=true;
+  });
+  surface.addEventListener("webglcontextrestored",()=>{scene=null;visibility()});
+  if(photo.complete)initialise();else photo.addEventListener("load",initialise,{once:true});
+  document.addEventListener("visibilitychange",visibility);
+  reduced.addEventListener("change",visibility);
+  return {
+    react(next){
+      if(next!=="good" && (next!=="guide" || performance.now()-reactionAt<1800))return;
+      kind=next;reactionAt=performance.now();schedule();
+    },
+    speak(text){speaking=String(text);voiceStart=performance.now();boundary=null;schedule()},
+    word(index){if(Number.isInteger(index))boundary={index,time:performance.now()}},
+    stop(){speaking=null;schedule()},
+    dispose(){
+      disposed=true;clear();photo.removeEventListener("load",initialise);
+      document.removeEventListener("visibilitychange",visibility);reduced.removeEventListener("change",visibility);
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();surface.remove();
+    },
+  };
+}
+
 export function mountRecitation(root,data){
   root.replaceChildren();
   const add=(tag,text,parent=root)=>{
@@ -180,9 +368,13 @@ export function mountRecitation(root,data){
   const coach=add("section","",reader);coach.className="recite-coach";
   const portrait=add("div","",coach);portrait.className="recite-portrait";
   const portraitMotion=add("div","",portrait);portraitMotion.className="recite-portrait-motion";
+  let teacherMotion=null;
   if(data.avatar){
     const photo=add("img","",portraitMotion);photo.src=data.avatar;photo.alt="";
+    teacherMotion=mountTeacherMotion(photo,data.teacherId);
   }
+  const speakingStatus=add("span","Speaking",portrait);
+  speakingStatus.className="recite-speaking";speakingStatus.hidden=true;
   const coachBody=add("div","",coach);coachBody.className="recite-coach-body";
   const coachName=add("span",data.teacherName||"Recitation coach",coachBody);coachName.className="recite-coach-name";
   const cue=add("p","",coachBody);cue.className="recite-cue";cue.setAttribute("aria-live","polite");cue.setAttribute("aria-atomic","true");
@@ -237,6 +429,7 @@ export function mountRecitation(root,data){
   function cancelVoice(){
     voiceLine=null;
     if(spoken){speech.cancel();spoken=null}
+    teacherMotion?.stop();speakingStatus.hidden=true;
   }
   voiceEnabled.onchange=()=>{if(!voiceEnabled.checked)cancelVoice()};
   function praiseInPause(){
@@ -246,12 +439,21 @@ export function mountRecitation(root,data){
     if(voice && performance.now()<voiceLine.until){
       const utterance=new SpeechSynthesisUtterance(voiceLine.text);
       utterance.voice=voice;
-      utterance.onend=utterance.onerror=()=>{if(spoken===utterance)spoken=null};
+      utterance.onstart=()=>{
+        if(spoken!==utterance)return;
+        teacherMotion?.speak(utterance.text);speakingStatus.hidden=false;
+      };
+      utterance.onboundary=event=>{if(spoken===utterance)teacherMotion?.word(event.charIndex)};
+      utterance.onend=utterance.onerror=()=>{
+        if(spoken!==utterance)return;
+        spoken=null;teacherMotion?.stop();speakingStatus.hidden=true;
+      };
       spoken=utterance;speech.speak(utterance);
     }
     voiceLine=null;
   }
   function say(kind,message,extra="",measurement=null){
+    if(kind==="good" || (kind==="guide" && coach.dataset.state!==kind))teacherMotion?.react(kind);
     if(coach.dataset.state!==kind || cue.textContent!==message)cue.textContent=message;
     if(detail.textContent!==extra)detail.textContent=extra;
     detail.hidden=!extra;
@@ -671,6 +873,7 @@ export function mountRecitation(root,data){
       if(dead){await finish();return}
       interval=setTimeout(()=>void finish(),90000);stop.disabled=false;
       start.hidden=true;stop.hidden=false;progress.hidden=false;
+      teacherMotion?.react("guide");
       if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
       status.textContent="Recording on this device · up to 90 seconds";
     }catch(error){blind.disabled=false;spotlight(null);
@@ -689,7 +892,7 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;void leaveView();abort.abort();clearTimeout(interval);cancelAnimationFrame(followFrame);clearRecording();prepared?.release();
+    dead=true;void leaveView();abort.abort();clearTimeout(interval);cancelAnimationFrame(followFrame);clearRecording();teacherMotion?.dispose();prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };

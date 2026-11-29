@@ -954,6 +954,7 @@ with st.sidebar:
     st.session_state.teacher_gender = st.selectbox(
         _ui("AI teacher"), ["Female", "Male"],
         index=0 if st.session_state.teacher_gender == "Female" else 1,
+        help="Choose the animated teacher who follows your live recitation.",
     )
     st.session_state.strictness = st.select_slider(
         _ui("Recording review sensitivity"), ["Lenient", "Balanced", "Strict"],
