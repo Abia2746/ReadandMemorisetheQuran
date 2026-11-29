@@ -508,6 +508,9 @@ export function mountRecitation(root,data){
     try{localStorage.setItem("al-muallim-recitation-text-size",textSize.value)}catch{}
     followWord();
   };
+  const synth=window.speechSynthesis;
+  const arabicVoice=()=>{const voices=synth?.getVoices()||[];return voices.find(v=>/^ar[-_]SA/i.test(v.lang)&&/female|mageda|salma|hala|laila/i.test(v.name))||voices.find(v=>/^ar/i.test(v.lang)&&/female|salma|hala|laila/i.test(v.name))||voices.find(v=>/^ar[-_]SA/i.test(v.lang))||voices.find(v=>/^ar/i.test(v.lang));};
+  let utterance=null,voiceTimer=0;
   const PraiseContext=window.AudioContext||window.webkitAudioContext;
   const praiseURL=data.avatar&&new URL("praise-"+(data.teacherId==="omar"?"omar":"noor")+".mp3",
     new URL(data.avatar,document.baseURI));
@@ -527,6 +530,7 @@ export function mountRecitation(root,data){
   }
   function cancelVoice(){
     voiceLine=false;
+    if(utterance){utterance=null;synth?.cancel();clearTimeout(voiceTimer);}
     if(spoken){spoken.stop();spoken=null}
     teacherMotion?.stop();speakingStatus.hidden=true;
   }
@@ -539,7 +543,16 @@ export function mountRecitation(root,data){
     void playPraise(true);
   };
   async function playPraise(preview=false){
-    if(spoken || !praiseContext)return;
+    if(spoken || utterance)return;
+    const voice=arabicVoice();
+    if(voice && !dead && (preview?!(mic||opening):voiceEnabled.checked)){
+      const phrase=coach.dataset.state==="quiet"?"لا أسمع صوتك بوضوح":coach.dataset.state==="guide"?"خذ وقتك":preview?"السلام عليكم، ما شاء الله، أحسنت":"ما شاء الله، بارك الله فيك";
+      const u=new SpeechSynthesisUtterance(phrase);u.voice=voice;u.lang=voice.lang;u.rate=.88;utterance=u;
+      const done=()=>{if(utterance!==u)return;utterance=null;clearTimeout(voiceTimer);teacherMotion?.stop();speakingStatus.hidden=true;};
+      u.onstart=()=>{if(utterance===u){speakingStatus.hidden=false;lastPraise=performance.now();}};
+      u.onend=done;u.onerror=done;voiceTimer=setTimeout(()=>{if(utterance===u){synth.cancel();done();}},12000);synth.speak(u);return;
+    }
+    if(!praiseContext)return;
     const clip=await praiseAudio;
     if(dead || spoken || (preview?(mic||opening):!voiceEnabled.checked))return;
     if(!clip || praiseContext.state!=="running"){
@@ -1061,7 +1074,7 @@ export function mountRecitation(root,data){
         const now=performance.now();lastAudio=now;
         loudness=Math.max(db,loudness-.25);
         if(db< -43 || (db< -30 && db<loudness-14))quietSince??=now;
-        else{quietSince=null;lastSpeech=now}
+        else{quietSince=null;lastSpeech=now;if(utterance || spoken)cancelVoice();}
       },onError:()=>{
         if(session===take){interrupted=true;if(mic)void finish()}
       }}),15000,abort.signal,"Audio capture did not start. "+micHelp,lateMic=>lateMic.stop());
@@ -1076,7 +1089,7 @@ export function mountRecitation(root,data){
           captureInput.backlog>1800?"Speech model catching up. Allow a short pause.":
           now-lastSpeech<500 && now-lastMove>3200?"Listening for your place. Try repeating the last word.":recordStatus;
         if(message!==status.textContent)status.textContent=message;
-        if(now-lastAudio>2800 || (quietSince!==null && now-quietSince>6500 && now>=feedbackUntil)){say("quiet","I can’t hear you clearly. Recite when ready.");}
+        if(now-lastAudio>2800 || (quietSince!==null && now-quietSince>6500 && now>=feedbackUntil)){if(coach.dataset.state!=="quiet" && voiceEnabled.checked && arabicVoice())voiceLine=true;say("quiet","I can’t hear you clearly. Recite when ready.");}
         else if(coach.dataset.state==="quiet" && quietSince===null){if(heard)guide();else say("listening","I’m listening.");}
         if(now-lastAudio<500)praiseInPause();
       },450);
