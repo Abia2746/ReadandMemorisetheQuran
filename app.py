@@ -1130,7 +1130,10 @@ if destination == "practice":
         )
         if tracks:
             st.audio(tracks[0])
-    st.caption("Al-Mu'allim · QuranLife word timings (CC BY 4.0) · Audio: EveryAyah. Recitation feedback supports practice; it is not certified Tajweed assessment.")
+    st.caption(
+        "Al-Mu'allim · QuranLife word timings (CC BY 4.0) · Audio: EveryAyah. "
+        "Live Madd feedback estimates vowel timing for practice."
+    )
     st.stop()
 
 from phonetic_review import phonetic_reference, wav_excerpt

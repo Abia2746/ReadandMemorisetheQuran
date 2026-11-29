@@ -3,11 +3,12 @@ from pathlib import Path
 from hashlib import sha256
 from hifdh_planner import AYAHS
 
-from recording_bundle import RECORDING_CSS, RECORDING_JS
+from recording_bundle import load_recording_bundle
 import streamlit as st
 
 _COUNTS_CSV = ",".join(map(str, AYAHS[1:]))
 _ROOT = Path(__file__).resolve().parent
+RECORDING_JS, RECORDING_CSS = load_recording_bundle()
 _lab = st.components.v2.component(
     "al_muallim_recording_timing",
     html='<section class="timing-lab"></section>',

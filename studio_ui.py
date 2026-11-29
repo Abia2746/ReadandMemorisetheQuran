@@ -17,10 +17,11 @@ from prayer_room import get_room_state, earn, buy, equip, unequip
 from prayer_clock import room_prayer_times, CITIES
 from hifdh_planner import get_state as hifdh_state, save_plan as hifdh_save, finish_today as hifdh_finish, build_calendar as hifdh_calendar
 
-from recording_bundle import RECORDING_CSS, RECORDING_JS
+from recording_bundle import load_recording_bundle
 from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local
 
 _ROOT = Path(__file__).resolve().parent
+RECORDING_JS, RECORDING_CSS = load_recording_bundle()
 _STUDIO_CSS = RECORDING_CSS + (
     (_ROOT / "studio.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "apps/web/app/quiz.css").read_text(encoding="utf-8")
@@ -38,8 +39,9 @@ _STUDIO_JS = RECORDING_JS + "\n" + (
     + "\n" + (_ROOT / "studio.js").read_text(encoding="utf-8")
 )
 
+_STUDIO_VERSION = hashlib.sha256((_STUDIO_JS + _STUDIO_CSS).encode("utf-8")).hexdigest()[:12]
 _studio = st.components.v2.component(
-    "al_muallim_studio_20261120_r9_live_tracking",
+    f"al_muallim_studio_{_STUDIO_VERSION}",
     html='<div class="am-mount"></div>',
     css=_STUDIO_CSS,
     js=_STUDIO_JS,
