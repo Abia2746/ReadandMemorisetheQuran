@@ -117,12 +117,17 @@ export function continuousTracker(reference,selection){
     expected+=a.p;
   }
   const recent=[],durations=[],notes=new Map(),pending=[];
-  let cursor=-1,read=0,active=null,latest=null,madd=null;
+  let cursor=-1,read=0,active=null,latest=null,madd=null,beat=null;
   function ingest(evidence,pcm){
     for(;read<evidence.length;read++){
       const chunk=evidence[read];
       for(const phone of chunk.phonemes){
         const event={p:phone.p,start:phone.start*chunk.frameMs,end:(phone.end+1)*chunk.frameMs,conf:phone.conf,index:-1};
+        if(recent.length && event.start-recent.at(-1).end>900){
+          // A restart after a pause needs fresh evidence before we locate
+          // a word or use adjoining phones for a timing measurement.
+          recent.length=0;cursor=-1;active=null;
+        }
         recent.push(event);if(recent.length>10)recent.shift();
         if(phone.conf>=.55 && cursor>=0 && expected[cursor+1]===phone.p)event.index=++cursor;
         else{
@@ -150,7 +155,7 @@ export function continuousTracker(reference,selection){
         if(v.index<0||next.index!==v.index+1||prev.index!==v.index-1||
           !SHORT_VOWELS.includes(v.p)||LONG_VOWELS.includes(next.p)||Math.min(v.conf,next.conf,prev.conf)<.6)continue;
         const window=vowelNucleus(pcm,prev,v,next);if(!window)continue;
-        const baseline=durations.length>=4?medianValue(durations):null;
+        const baseline=beat;
         const ratio=baseline?window.duration/baseline:null;
         if(ratio && (ratio>1.4 || ratio<.55)){
           const pos=positions.get(v.index);
@@ -162,6 +167,7 @@ export function continuousTracker(reference,selection){
         }
         if(!baseline || (ratio>=.55&&ratio<=1.8)){
           durations.push(window.duration);if(durations.length>11)durations.shift();
+          if(durations.length>=4)beat=medianValue(durations);
         }
       }
     }
@@ -175,7 +181,7 @@ export function continuousTracker(reference,selection){
       }
     }
     const last=recent.at(-1),pos=positions.get(cursor);
-    return {position:pos && last?{...pos,end:last.end}:null,beat:durations.length>=4?medianValue(durations):null,active,notes,latest,madd};
+    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd};
   }
   return {ingest};
 }

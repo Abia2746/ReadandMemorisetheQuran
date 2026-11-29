@@ -76,8 +76,8 @@ def render_studio(
 ):
     """Mount the complete Qur'an classroom without iframe microphone restrictions.
 
-    The browser recogniser follows approximate words; it does not claim to
-    grade the pronunciation of individual vowels or all Tajweed rules.
+    The browser recogniser follows approximate words. The recitation reader
+    keeps the ayah rail, display preferences and recording review in one view.
     """
     reviewed = sum(
         1 for x in (review or {}).get("states", [])

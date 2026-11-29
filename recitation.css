@@ -110,3 +110,39 @@
 @media(max-height:520px) and (orientation:landscape){
   .recite-reader:is([data-view=focus],[data-view=native]) .recite-coach{grid-template-columns:4.7rem minmax(0,1fr)}
 }
+
+/* The passage, ayah rail and coach share the same reading surface. */
+.timing-lab,.timing-lab .recite-dialog,.timing-lab .recite-reader[data-view=native]{
+  background:radial-gradient(ellipse at 0 0,#312441 0%,transparent 50%),
+    radial-gradient(ellipse at 100% 100%,#253143 0%,transparent 52%),#141520}
+.recite-reading{position:relative}
+.recite-rail{display:flex;align-items:center;gap:.15rem;overflow-x:auto;padding:0 .2rem .2rem;
+  background:linear-gradient(#837f9860,#837f9860) center 50%/calc(100% - 3rem) 1px no-repeat}
+.timing-lab .recite-rail button{flex:0 0 auto;margin:0 .27rem;min-width:44px;min-height:44px;padding:.2rem;
+  color:#d2c8e7;background:#1d1c2c;border:1px solid #82739c80;font:600 .84rem/1 system-ui}
+.timing-lab .recite-rail [aria-current]{color:#241629;background:#f9c8a1;border-color:#ffd4ae;box-shadow:0 0 12px #efb48366}
+.recite-coach{--coach-gold:#f4c8a3;border-color:#b49ac84a;
+  background:linear-gradient(148deg,#332740,#201e32 64%,#262a44)}
+.recite-coach[data-state=good]{--coach-gold:#c4f1db;background:linear-gradient(148deg,#263b38,#202938)}
+.recite-portrait{border-radius:46% 46% .9rem .9rem;border:1px solid #efc4a74f}
+.recite-rhythm{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.22rem;margin-top:.5rem}
+.recite-rhythm span{display:grid;place-items:center;min-height:1.28rem;border:1px solid #9b8eb169;border-radius:.35rem;
+  color:#fff5ee;font:600 .66rem/1 system-ui;background:
+    linear-gradient(90deg,#88659d var(--measured,0%),#25233a var(--measured,0%))}
+.recite-rhythm .target{border-color:#ffd1a5}
+.recite-canvas{position:relative;border-color:#a792c059;
+  background:radial-gradient(ellipse at 50% 0,#30283d 0%,#1b1c2b 78%)}
+.recite-line+.recite-line{border-color:#9a8eb139}
+.recite-word.current{background:#f6c296;color:#25172a;box-shadow:inset 0 -4px #d18370,0 0 12px #e9a47857}
+.recite-reader[data-text-size=Large] .recite-canvas{font-size:clamp(2.25rem,4.5vw,3.5rem)}
+.recite-reader[data-text-size="Extra large"] .recite-canvas{font-size:clamp(2.65rem,5vw,4.1rem)}
+.timing-lab .recite-controls select{font:inherit;color:#f7eddb;background:#242135;border:1px solid #9d8dad;
+  border-radius:.55rem;padding:.35rem .5rem;min-height:44px}
+.recite-review{position:absolute;inset:0;z-index:2;overflow:auto;overscroll-behavior:contain;
+  padding:1rem;border-radius:1rem;background:#201d31;border:1px solid #a391b7}
+.recite-review audio:not([hidden]){display:block;width:min(100%,28rem)}
+.recite-reader[data-view=focus] .recite-focus-note{color:#dcd0e4}
+@media(max-height:600px){
+  .recite-reader:is([data-view=focus],[data-view=native]) .recite-rail[hidden]{display:none}
+  .recite-reader:is([data-view=focus],[data-view=native]) .recite-rhythm span{min-height:1rem}
+}

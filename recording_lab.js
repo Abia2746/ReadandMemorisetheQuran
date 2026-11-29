@@ -169,11 +169,12 @@ export function mountRecitation(root,data){
   const fullscreen=add("button","Full screen",toolbar);
   fullscreen.className="recite-fullscreen";
   const dialog=add("dialog","");dialog.className="recite-dialog";dialog.setAttribute("aria-label","Full-screen recitation");
+  dialog.setAttribute("closedby","closerequest");
   const nativeRequest=reader.requestFullscreen
     ?()=>reader.requestFullscreen({navigationUI:"hide"})
     :reader.webkitRequestFullscreen?.bind(reader);
   const nativeExit=document.exitFullscreen||document.webkitExitFullscreen;
-  let viewPending=false;
+  let viewPending=false,immersive=false;
   function nativeActive(){
     const scope=reader.getRootNode();
     return scope.fullscreenElement===reader || document.webkitFullscreenElement===reader ||
@@ -182,11 +183,20 @@ export function mountRecitation(root,data){
   function updateView(){
     if(dead)return;
     const native=nativeActive();
+    // Safari or its host can end native fullscreen in response to a gesture.
+    // Keep the same reader and microphone session in the modal in that case.
+    if(immersive && !native && !viewPending)openFocusView();
     reader.dataset.view=native?"native":dialog.open?"focus":"page";
-    fullscreen.textContent=native?"Exit full screen":dialog.open?"Exit focus view":"Full screen";
+    fullscreen.textContent=immersive?"Exit reader":"Full screen";
     followWord();
   }
+  function openFocusView(){
+    if(dead || dialog.open || typeof dialog.showModal!=="function")return;
+    dialog.append(reader);
+    dialog.showModal();
+  }
   function leaveView(){
+    immersive=false;
     if(nativeActive())return Promise.resolve(nativeExit?.call(document)).catch(()=>{});
     if(dialog.open)dialog.close();
     return Promise.resolve();
@@ -196,7 +206,8 @@ export function mountRecitation(root,data){
     if(viewPending)return;
     viewPending=true;
     try{
-      if(nativeActive()||dialog.open){await leaveView();return}
+      if(immersive){await leaveView();return}
+      immersive=true;
       if(nativeRequest){
         try{
           await nativeRequest();
@@ -204,20 +215,21 @@ export function mountRecitation(root,data){
           return;
         }catch{/* The embedding page or browser may withhold native fullscreen. */}
       }
-      if(!dead && typeof dialog.showModal==="function"){
-        dialog.append(reader);
-        dialog.showModal();
-        updateView();
-        fullscreen.focus();
-      }
-    }finally{viewPending=false}
+      openFocusView();
+      if(dialog.open)fullscreen.focus({preventScroll:true});
+    }finally{viewPending=false;updateView()}
   };
   reader.addEventListener("fullscreenchange",updateView);
   reader.addEventListener("webkitfullscreenchange",updateView);
   dialog.addEventListener("close",()=>{
     if(dead)return;
+    if(immersive){openFocusView();return}
     root.insertBefore(reader,dialog);
     updateView();fullscreen.focus();
+  });
+  dialog.addEventListener("cancel",event=>{
+    event.preventDefault();
+    void leaveView();
   });
 
   const coach=add("section","",reader);coach.className="recite-coach";
@@ -232,7 +244,13 @@ export function mountRecitation(root,data){
   const coachName=add("span",data.teacherName||"Recitation coach",coachBody);coachName.className="recite-coach-name";
   const cue=add("p","",coachBody);cue.className="recite-cue";cue.setAttribute("aria-live","polite");cue.setAttribute("aria-atomic","true");
   const detail=add("p","",coachBody);detail.className="recite-coach-detail";detail.hidden=true;
+  const rhythm=add("div","",coachBody);rhythm.className="recite-rhythm";rhythm.hidden=true;
+  rhythm.setAttribute("aria-hidden","true");
+  for(let beat=1;beat<=6;beat++){
+    const mark=add("span",String(beat),rhythm);mark.dataset.beat=beat;
+  }
   const reading=add("div","",reader);reading.className="recite-reading";
+  const rail=add("nav","",reading);rail.className="recite-rail";rail.setAttribute("aria-label","Jump to an ayah");rail.hidden=true;
   const filters=add("div","",reading);filters.className="recite-filters";filters.setAttribute("aria-label","Highlight Tajwid rules");
   const progress=add("progress","",reading);progress.className="recite-position";progress.hidden=true;
   progress.setAttribute("aria-label","Current word in the passage");
@@ -242,17 +260,24 @@ export function mountRecitation(root,data){
   const controls=add("div","",footer);controls.className="recite-controls";
   const start=add("button","Start reciting",controls),stop=add("button","Stop recording",controls);
   const reviewRecording=add("button","Review recording",controls);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
-  reviewRecording.onclick=async()=>{
-    await leaveView();
-    requestAnimationFrame(()=>{
-      player.focus({preventScroll:true});
-      player.scrollIntoView({block:"center"});
-    });
-  };
+  reviewRecording.onclick=()=>showReview(reviewPane.hidden);
   const blindLabel=add("label","Recite from memory ",controls);
   const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
   const speech=window.speechSynthesis;
   const speechLabel=add("label","Spoken praise (headphones) ",controls);
+  const textLabel=add("label","Text size ",controls);
+  const textSize=add("select","",textLabel);
+  for(const size of ["Standard","Large","Extra large"]){
+    const option=add("option",size,textSize);option.value=size;
+  }
+  try{textSize.value=localStorage.getItem("al-muallim-recitation-text-size")||"Standard"}catch{}
+  if(!textSize.value)textSize.value="Standard";
+  reader.dataset.textSize=textSize.value;
+  textSize.onchange=()=>{
+    reader.dataset.textSize=textSize.value;
+    try{localStorage.setItem("al-muallim-recitation-text-size",textSize.value)}catch{}
+    followWord();
+  };
   speechLabel.hidden=!speech || typeof SpeechSynthesisUtterance!=="function";
   const voiceEnabled=add("input","",speechLabel);voiceEnabled.type="checkbox";
   let voiceLine=null,spoken=null,quietSince=null;
@@ -276,10 +301,19 @@ export function mountRecitation(root,data){
     }
     voiceLine=null;
   }
-  function say(kind,message,extra=""){
+  function say(kind,message,extra="",measurement=null){
     if(coach.dataset.state!==kind || cue.textContent!==message)cue.textContent=message;
     if(detail.textContent!==extra)detail.textContent=extra;
     detail.hidden=!extra;
+    rhythm.hidden=!measurement;
+    if(measurement){
+      const [min,max]=measurement.site.range;
+      for(const marker of rhythm.children){
+        const beat=Number(marker.dataset.beat);
+        marker.classList.toggle("target",beat>=min&&beat<=max);
+        marker.style.setProperty("--measured",Math.min(1,Math.max(0,measurement.counts-beat+1))*100+"%");
+      }
+    }
     coach.dataset.state=kind;
   }
   const readyCue="Start when you’re ready. I’ll follow your place and show Tajweed cues as you recite.";
@@ -298,7 +332,18 @@ export function mountRecitation(root,data){
   const modelHelp="The speech model did not load. Check your connection and tap to retry.";
   function loading(message){status.textContent=message;busy.hidden=false}
 
-  const player=add("audio","");player.controls=true;player.hidden=true;
+  const reviewPane=add("section","",reading);reviewPane.className="recite-review";reviewPane.hidden=true;
+  reviewPane.setAttribute("aria-label","Recording review");
+  const backToPassage=add("button","Back to passage",reviewPane);
+  const player=add("audio","",reviewPane);player.controls=true;player.hidden=true;
+  function showReview(show){
+    if(!show)player.pause();
+    reviewPane.hidden=!show;
+    if(show)reviewPane.scrollTop=0;
+    for(const element of [rail,filters,progress,canvas])element.inert=show;
+    (show?backToPassage:reviewRecording).focus({preventScroll:true});
+  }
+  backToPassage.onclick=()=>showReview(false);
   const save=add("a","Download session WAV");save.download="recitation.wav";save.hidden=true;
   let selection=data;
   const historyPanel=add("details","");add("summary","Device practice history",historyPanel);
@@ -340,13 +385,14 @@ export function mountRecitation(root,data){
     }catch{summary.textContent="Import failed. Choose an Al-Mu’allim practice history file."}
     file.value="";
   };
-  const report=add("section","");root.append(report,drill,historyPanel,tech);tech.append(save);
+  const report=add("section","",reviewPane);root.append(drill,historyPanel,tech);tech.append(save);
   const metrics=add("section","",tech);
   let reference,clearAudit,tracker,autoState;
   let sdk,engine,session,mic,prepared,interval,url,dead=false,opening=false,closing=false;
   const abort=new AbortController();
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
-  let wordNodes=new Map(),lit=null,filter="all";
+  let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
+  const ayahButtons=new Map();
   const hintsByWord=new Map();
   function applyFilter(){
     for(const button of filters.children)button.setAttribute("aria-pressed",String(button.dataset.kind===filter));
@@ -360,20 +406,33 @@ export function mountRecitation(root,data){
     }
   }
   function drawPassage(){
-    canvas.replaceChildren();wordNodes.clear();lit=null;
+    canvas.replaceChildren();wordNodes.clear();lit=null;rail.replaceChildren();ayahButtons.clear();currentAyah=null;
     const verses=reference?.ayahs.filter(a=>a.s===selection.surah&&a.a>=selection.first&&a.a<=selection.end);
     const rows=verses||[{s:data.surah,a:data.first,w:data.preview||[]}];
+    rail.hidden=rows.length<2;
     hintsByWord.clear();
     let ordinal=0;
     const counts=Object.fromEntries(Object.keys(ruleNames).map(k=>[k,0]));
     for(const row of rows){
       const line=add("div","",canvas);line.className="recite-line";
+      line.dataset.ayah=row.a;
+      if(rows.length>1){
+        const jump=add("button",String(row.a),rail);
+        jump.setAttribute("aria-label","Jump to ayah "+row.a);
+        jump.onclick=()=>canvas.scrollTo({top:line.offsetTop,behavior:"instant"});
+        ayahButtons.set(String(row.a),jump);
+      }
       const sites=row.p?[...new Map([...maddSites(row).values()].map(site=>[site.onset,site])).values()]:[];
+      const wordSites=new Map();
+      for(const site of sites){
+        if(!wordSites.has(site.word))wordSites.set(site.word,[]);
+        wordSites.get(site.word).push(site);
+      }
       row.w.forEach((word,i)=>{
         const node=add("span","",line);node.className="recite-word";node.dataset.ordinal=++ordinal;
         const key=row.s+":"+row.a+":"+(i+1);wordNodes.set(key,node);
         const tags=row.p?referenceTags(word,row.p.slice(row.o[i],row.o[i+1]),row.w[i+1],row.w[i-1],row.iso[i]):[];
-        const hints=wordRuleHints(word,tags,sites.filter(site=>site.word===i+1));
+        const hints=wordRuleHints(word,tags,wordSites.get(i+1)||[]);
         hintsByWord.set(key,hints);
         const script=add("span","",node);
         for(const part of word.matchAll(/.\p{M}*/gu)){
@@ -395,18 +454,28 @@ export function mountRecitation(root,data){
     applyFilter();progress.max=Math.max(1,ordinal);progress.value=0;
   }
   function followWord(){
-    if(!lit)return;
-    const view=canvas.getBoundingClientRect(),word=lit.getBoundingClientRect();
-    if(word.bottom>view.bottom-24 || word.top<view.top+16){
-      canvas.scrollTo({top:canvas.scrollTop+word.top-view.top-canvas.clientHeight*.27,
-        behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
-    }
+    if(!lit || followFrame)return;
+    followFrame=requestAnimationFrame(()=>{
+      followFrame=0;
+      if(!lit || dead || !reviewPane.hidden)return;
+      const view=canvas.getBoundingClientRect(),word=lit.getBoundingClientRect();
+      if(word.bottom>view.bottom-24 || word.top<view.top+16){
+        canvas.scrollTo({top:canvas.scrollTop+word.top-view.top-canvas.clientHeight*.27,
+          behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      }
+    });
   }
   function spotlight(position){
     const next=position&&wordNodes.get(position.ref+":"+position.word);
     if(lit===next)return false;
     if(lit && canvas.classList.contains("memory"))lit.setAttribute("aria-hidden","true");
     lit?.classList.remove("current");lit?.removeAttribute("aria-current");lit=next;
+    const ayah=next?position.ref.split(":")[1]:null;
+    if(ayah!==currentAyah){
+      ayahButtons.get(currentAyah)?.removeAttribute("aria-current");
+      ayahButtons.get(ayah)?.setAttribute("aria-current","location");
+      currentAyah=ayah;
+    }
     if(lit){
       lit.removeAttribute("aria-hidden");lit.classList.add("current");lit.setAttribute("aria-current","location");
       progress.value=Number(lit.dataset.ordinal);
@@ -442,6 +511,7 @@ export function mountRecitation(root,data){
   let wake,raw,rawCount,interrupted=false;
   let samples,count=0;
   function clearRecording(){
+    if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
     canvas.classList.remove("memory","blind-review");progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
@@ -458,12 +528,12 @@ export function mountRecitation(root,data){
       await current.stop();
       if(dead)return;
       if(!count){say("ready",readyCue);status.textContent="No audio was captured. Try again when you are ready.";return}
-      autoState=tracker.ingest(session.evidence(),samples.subarray(0,count));
+      const evidence=session.evidence();
+      autoState=tracker.ingest(evidence,samples.subarray(0,count));
       url=URL.createObjectURL(pcmWave(raw.subarray(0,Math.min(rawCount,count))));
       player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
       status.textContent=interrupted?"Recording interrupted. The captured portion is ready for playback.":"Recording ready for playback.";
 
-      const evidence=session.evidence();
       const result=passageAudit(reference,selection,evidence,samples.subarray(0,count));
       const sessionId=crypto.randomUUID();
       if(!interrupted && result.matched){
@@ -485,12 +555,14 @@ export function mountRecitation(root,data){
       clearAudit=drawWord;
       if(result.matched>0 && result.matched<result.words.length && !interrupted)status.textContent="Underlined words are worth another listen.";
       spotlight(null);
+      const timingReviewWords=new Set([...autoState.notes.values()].map(note=>note.ref+":"+note.word));
       for(const w of result.words){
-        const node=wordNodes.get(w.ref+":"+(w.index+1));
+        const key=w.ref+":"+(w.index+1);
+        const node=wordNodes.get(key);
         if(!node)continue;
-        if(result.aligned && result.matched>0 && (!w.interval||[...autoState.notes.values()].some(n=>n.ref===w.ref&&n.word===w.index+1)))node.classList.add("review");
+        if(result.aligned && result.matched>0 && (!w.interval||timingReviewWords.has(key)))node.classList.add("review");
         node.setAttribute("role","button");node.tabIndex=0;
-        node.onclick=()=>drawWord.show(w);
+        node.onclick=()=>{showReview(true);drawWord.show(w)};
         node.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();node.click()}};
       }
       canvas.classList.toggle("blind-review",blind.checked && result.matched>0);
@@ -536,6 +608,7 @@ export function mountRecitation(root,data){
         {confirm:{after:"next-word"},minConfidence:.60});
       session=take;
       let heard=null,lastMadd=null,feedbackUntil=0,hasWordLock=false,allowPassageMatch=true;
+      let resumeAfter=0,lastCoachAt=-Infinity;
       function guide(){
         const hint=hintsByWord.get(heard.ref+":"+heard.word)?.[0];
         say(hint?"guide":"listening",hint?.tip||"Keep reciting at your natural pace.",
@@ -551,6 +624,7 @@ export function mountRecitation(root,data){
         }else if(event.state==="lost" || (event.state==="locked" && !event.hold)){
           hasWordLock=false;
           allowPassageMatch=event.state==="lost";
+          resumeAfter=count/16;
           heard=null;
           spotlight(null);
           say("listening","Listening for the selected passage.");
@@ -564,12 +638,14 @@ export function mountRecitation(root,data){
       });
       function coachFromEvidence(){
         if(dead||closing||session!==take)return;
+        const now=performance.now();
+        if(now-lastCoachAt<40)return;
+        lastCoachAt=now;
         autoState=tracker.ingest(take.evidence(),samples.subarray(0,count));
         const {madd,position}=autoState;
-        const now=performance.now();
         // A short phrase may match the selected passage before the SDK can
         // distinguish it across the whole Quran. Keep a later SDK lock first.
-        if(!hasWordLock && allowPassageMatch && position && count/16-position.end<1500){
+        if(!hasWordLock && allowPassageMatch && position && position.end>resumeAfter && count/16-position.end<1500){
           heard=position;
           if(spotlight(position)&&now>=feedbackUntil)guide();
         }
@@ -582,7 +658,7 @@ export function mountRecitation(root,data){
           const message=madd.result==="good"?"That stretch was on target!":
             madd.result==="short"?"Hold that long vowel a little longer.":"Try a shorter hold on that long vowel.";
           say(madd.result==="good"?"good":"guide",message,
-            "About "+madd.counts.toFixed(1)+" counts · target "+target);
+            "About "+madd.counts.toFixed(1)+" counts · target "+target,madd);
           if(madd.result==="good"&&voiceEnabled.checked)voiceLine={text:message,until:now+1800};
         }else if(feedbackUntil && now>=feedbackUntil){
           feedbackUntil=0;
@@ -637,7 +713,7 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;void leaveView();abort.abort();clearTimeout(interval);clearRecording();animateFace("dispose");prepared?.release();
+    dead=true;void leaveView();abort.abort();clearTimeout(interval);cancelAnimationFrame(followFrame);clearRecording();animateFace("dispose");prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };

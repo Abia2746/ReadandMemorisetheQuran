@@ -1146,7 +1146,7 @@ if destination == "practice":
             st.audio(tracks[0])
     st.caption(
         "Al-Mu'allim · QuranLife word timings (CC BY 4.0) · Audio: EveryAyah. "
-        "Live Madd feedback estimates vowel timing for practice."
+        "Live Madd feedback estimates vowel timing for practice. Text size is saved on this device."
     )
     st.stop()
 

@@ -28,6 +28,17 @@ test("an ambiguous repeated phrase cannot lock the adaptive gauge",()=>{
   assert.equal(tracker.ingest(ev,new Float32Array(16000)).active,null);
 });
 
+test("an exact word match cannot join phones across a long silence",()=>{
+  const ref={ayahs:[{a:1,s:1,p:"بَتِجُد",o:[0,4],w:["بت","جد"]}]};
+  const record=(phones,offset)=>[...phones].map((p,i)=>({p,start:offset+i,end:offset+i,conf:.98}));
+  const tracker=continuousTracker(ref,{surah:1,first:1,end:1});
+  const pcm=new Float32Array(48000);
+  const evidence=[{frameMs:40,phonemes:[...record("بَ",0),...record("ت",30)]}];
+  assert.equal(tracker.ingest(evidence,pcm).position,null);
+  evidence.push({frameMs:40,phonemes:record("ِج",31)});
+  assert.equal(tracker.ingest(evidence,pcm).position.word,2);
+});
+
 test("delayed short-vowel measurements use the preceding pace and wait for silence before a clipping cue",()=>{
   const p="بَتِجُدَسِقُكَضِط";
   const ref={ayahs:[{a:1,s:1,p,o:[0],w:["تدريب"]}]};
