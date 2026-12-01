@@ -88,3 +88,21 @@ test("memory hints preserve word order and reject mismatched or Arabic clues",()
   assert.deepEqual(orderedEnglishHints(["وَإِذِ","اسْتَسْقَىٰ","مُوسَىٰ"],preview),["And when","asked for water",""]);
   assert.deepEqual(orderedEnglishHints(["وَإِذِ"],preview),[]);
 });
+
+test("continuous input delivers audio beyond 90 seconds and flushes the final word",async()=>{
+ let sent=0; const take={async pushAudio(block){sent+=block.length;return []},async end(){return []}};
+ const input=recitationInput(take,new Float32Array(16000),Infinity,x=>x,()=>{});
+ for(let second=0;second<95;second++)await input.pushAudio(new Float32Array(16000).fill(second),16000);
+ await input.pushAudio(new Float32Array([42]),16000);await input.end();
+ assert.equal(sent,1520001);assert.equal(input.captured[1440000],90);assert.equal(input.captured.at(-1),42);
+});
+
+import {continuousTracker} from "../recording_tracker.mjs";
+test("passage tracking reacquires a unique suffix after a low-confidence phone",()=>{
+  const row=(a,p)=>({s:2,a,p,o:[0],w:["word"],iso:[]});
+  const tracker=continuousTracker({ayahs:[row(1,"abcdef"),row(2,"axyz")]},{surah:2,first:1,end:2});
+  const chunk={frameMs:10,phonemes:[..."bxyz"].map((p,i)=>({p,start:i,end:i,conf:i ? .99 : .1}))};
+  const result=tracker.ingest([chunk],new Float32Array(16000));
+  assert.equal(result.position.ref,"2:2");assert.equal(result.position.word,1);
+  assert.equal(result.completed.size,0);
+});

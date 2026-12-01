@@ -135,14 +135,16 @@ export function continuousTracker(reference,selection){
         if(phone.conf>=.55 && cursor>=0 && expected[cursor+1]===phone.p)event.index=++cursor;
         else{
           cursor=-1;trustedFrom=Infinity;
-          const tail=recent.slice(-5);
-          if(tail.length>=3 && tail.every(e=>e.conf>=.55)){
+          // Long repeated phrases need more than five phones to locate. After
+          // a noisy phone, reacquire from a shorter clean suffix if unique.
+          for(let length=recent.length;length>=3;length--){
+            const tail=recent.slice(-length);
+            if(!tail.every(e=>e.conf>=.55))continue;
             const pattern=tail.map(e=>e.p).join(""),at=expected.indexOf(pattern);
-            if(at>=0 && at===expected.lastIndexOf(pattern)){
-              cursor=at+pattern.length-1;
-              tail.forEach((e,i)=>e.index=at+i);
-              trustedFrom=at;newlyPlaced=tail;
-            }
+            if(at<0 || at!==expected.lastIndexOf(pattern))continue;
+            cursor=at+pattern.length-1;
+            tail.forEach((e,i)=>e.index=at+i);
+            trustedFrom=at;newlyPlaced=tail;break;
           }
         }
         for(const placed of newlyPlaced){

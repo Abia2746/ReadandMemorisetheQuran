@@ -140,6 +140,12 @@ export function recitationScore(wordKeys){
   };
 }
 
+function growPcm(buffer,required){
+  if(required<=buffer.length)return buffer;
+  const next=new Float32Array(Math.max(required,Math.ceil(buffer.length*1.5),16000));
+  next.set(buffer);return next;
+}
+
 export function recitationInput(take,source,length,condition,onDecoded){
   let received=0,sent=0;
   function flush(){
@@ -154,12 +160,14 @@ export function recitationInput(take,source,length,condition,onDecoded){
     pushAudio(pcm,rate){
       if(rate!==16000)return Promise.reject(Error("Unexpected microphone sample rate"));
       const part=pcm.subarray(0,length-received);
+      source=growPcm(source,received+part.length);
       source.set(part,received);received+=part.length;
       // The worklet delivers tiny blocks. Group them before conditioning
       // and inference, without dropping audio at the end of a take.
       return received-sent>=800?flush():Promise.resolve([]);
     },
     get length(){return received},
+    get captured(){return source.subarray(0,received)},
     get backlog(){return received/16-(take.now?.()??received/16)},
   };
 }
@@ -485,12 +493,11 @@ export function mountRecitation(root,data){
   const blindLabel=add("label","Recite from memory ",controls);
   const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
   const englishToggle=add("button","English hints",controls);
-  englishToggle.setAttribute("aria-pressed","false");
+  
   englishToggle.className="recite-hint-toggle";
-  let showEnglish=false;
+  let showEnglish=true,blindHints=false;
   englishToggle.onclick=()=>{
-    showEnglish=!showEnglish;
-    englishToggle.setAttribute("aria-pressed",String(showEnglish));
+    if(blind.checked)blindHints=!blindHints;else showEnglish=!showEnglish;
     updateMemory();
     followWord();
   };
@@ -601,7 +608,7 @@ export function mountRecitation(root,data){
   say("ready",readyCue);
   stop.hidden=true;start.disabled=true;
   stop.disabled=true;
-  const status=add("p","Audio stays in this browser. Maximum session length is 90 seconds.",footer);
+  const status=add("p","Audio stays in this browser. Tap Stop recording when you finish.",footer);
   status.className="recite-status";
   status.setAttribute("role","status");
   const focusNote=add("p","Browser controls stay visible in Focus view.",footer);focusNote.className="recite-focus-note";
@@ -669,7 +676,7 @@ export function mountRecitation(root,data){
   const report=add("section","",reviewPane);root.append(drill,historyPanel,tech);tech.append(save);
   const metrics=add("section","",tech);
   let reference,clearAudit,tracker,autoState;
-  let sdk,engine,engineTask,session,mic,prepared,interval,healthTimer,url,dead=false,opening=false,closing=false;
+  let sdk,engine,engineTask,session,mic,prepared,healthTimer,url,dead=false,opening=false,closing=false;
   const abort=new AbortController();
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
   let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
@@ -689,11 +696,12 @@ export function mountRecitation(root,data){
     node.querySelector(".recite-script").hidden=covered;
     node.querySelector(".recite-labels").hidden=covered;
     const clue=node.querySelector(".recite-clue");
-    clue.hidden=!(covered && showEnglish && clue.textContent);
+    clue.hidden=!(clue.textContent && (blind.checked ? covered && blindHints : showEnglish));
     node.querySelector(".recite-blank").hidden=!covered || !clue.hidden;
   }
   function updateMemory(){
-    englishToggle.hidden=!blind.checked;
+    englishToggle.textContent=blind.checked?"English hints":"English word meanings";
+    englishToggle.setAttribute("aria-pressed",String(blind.checked?blindHints:showEnglish));
     filters.hidden=blind.checked || !reference;
     canvas.classList.toggle("memory",blind.checked);
     for(const [key,node] of wordNodes)updateMemoryWord(key,node);
@@ -874,7 +882,7 @@ export function mountRecitation(root,data){
   }
   void prepare();
   refresh();
-  let wake,raw,captureInput,interrupted=false;
+  let wake,captureInput,interrupted=false;
   let samples,count=0,score=null;
   function clearRecording(){
     if(!reviewPane.hidden)showReview(false);
@@ -890,7 +898,7 @@ export function mountRecitation(root,data){
   }
   async function finish(){
     if(!mic||closing)return;
-    closing=true;stop.disabled=true;clearTimeout(interval);clearInterval(healthTimer);
+    closing=true;stop.disabled=true;clearInterval(healthTimer);
     const pendingPraise=voiceLine;voiceLine=false;
     spotlight(null);say("ready","Recording complete. Listen back or start another recitation.");
     const current=mic;mic=null;
@@ -900,7 +908,7 @@ export function mountRecitation(root,data){
       if(!captureInput.length){say("ready",readyCue);status.textContent="No audio was captured. Try again when you are ready.";return}
       const evidence=session.evidence();
       autoState=tracker.ingest(evidence,samples.subarray(0,count));
-      const captured=raw.subarray(0,captureInput.length);
+      const captured=captureInput.captured;
       url=URL.createObjectURL(pcmWave(captured));
       player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
       status.textContent=interrupted?"Recording interrupted. The captured portion is ready for playback.":"Recording ready for playback.";
@@ -981,7 +989,7 @@ export function mountRecitation(root,data){
       void navigator.wakeLock?.request("screen").then(lock=>{
         if(dead||closing||prepared!==capture)void lock.release();else wake=lock;
       }).catch(()=>{});
-      clearRecording();samples=new Float32Array(16000*90);count=0;raw=new Float32Array(samples.length);
+      clearRecording();samples=new Float32Array(16000);count=0;
       score=recitationScore([...wordNodes.keys()]);
 
       const take=engine.startMemorization({surah:selection.surah,fromAyah:selection.first,toAyah:selection.end},
@@ -991,7 +999,7 @@ export function mountRecitation(root,data){
       let resumeAfter=0,lastCoachAt=-Infinity,lastLock=-Infinity,lastAudio=performance.now();
       let lastMove=lastAudio,lastSpeech=-Infinity,loudness=-60;
       const praisedVerses=new Set();
-      const recordStatus="Recording on this device · up to 90 seconds";
+      const recordStatus="Listening across the selected ayahs · tap Stop recording when finished";
       function accept(word){
         heard=word;
         if(spotlight(word)){
@@ -1024,19 +1032,22 @@ export function mountRecitation(root,data){
         if(word){
           lastLock=count/16;allowPassageMatch=true;
           accept(word);
-        }else if(event.state==="lost" || (event.state==="locked" && !event.hold)){
+        }else if(event.state==="lost"){
           lastLock=-Infinity;
-          allowPassageMatch=event.state==="lost";
+          allowPassageMatch=true;
           resumeAfter=Math.max(0,count/16-350);
-        }else if(event.state==="ambiguous" || event.state==="acquiring"){
+        }else if(event.state==="ambiguous" || event.state==="acquiring" || (event.state==="locked" && !event.hold)){
+          // An SDK lock outside this passage must not suppress independent,
+          // recent in-passage phoneme evidence.
           allowPassageMatch=true;
         }
       });
       take.onAudio((pcm,ms)=>{
         if(dead||session!==take)return;
         const at=Math.round(ms*16);
-        if(at<0||at>=samples.length)return;
-        const part=pcm.subarray(0,samples.length-at);
+        if(!Number.isSafeInteger(at)||at<0)return;
+        samples=growPcm(samples,at+pcm.length);
+        const part=pcm;
         samples.set(part,at);count=Math.max(count,at+part.length);
       });
       function coachFromEvidence(){
@@ -1070,7 +1081,7 @@ export function mountRecitation(root,data){
         }
         praiseInPause();
       }
-      captureInput=recitationInput(take,raw,raw.length,microphoneConditioner(),coachFromEvidence);
+      captureInput=recitationInput(take,new Float32Array(16000),Infinity,microphoneConditioner(),coachFromEvidence);
       loading("Starting audio capture…");
       mic=await awaitRecorderStep(engine.listen(captureInput,{prepared,vad:false,onLevel:db=>{
         const now=performance.now();lastAudio=now;
@@ -1084,7 +1095,7 @@ export function mountRecitation(root,data){
       const lost=()=>{interrupted=true;if(mic)void finish()};
       stream.getAudioTracks().forEach(track=>track.addEventListener("ended",lost,{once:true}));
       if(dead){await finish();return}
-      interval=setTimeout(()=>void finish(),90000);stop.disabled=false;
+      stop.disabled=false;
       healthTimer=setInterval(()=>{
         const now=performance.now();
         const message=now-lastAudio>2800?"Microphone signal paused. Stop and start again if it does not return.":
@@ -1116,7 +1127,7 @@ export function mountRecitation(root,data){
   return ()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
-    dead=true;void leaveView();abort.abort();clearTimeout(interval);clearInterval(healthTimer);cancelAnimationFrame(followFrame);clearRecording();
+    dead=true;void leaveView();abort.abort();clearInterval(healthTimer);cancelAnimationFrame(followFrame);clearRecording();
     teacherMotion?.dispose();void praiseContext?.close().catch(()=>{});prepared?.release();
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
