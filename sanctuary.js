@@ -68,7 +68,25 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
       const config={...equipped};if(item)config[item.category]=item.id;
       const view=await createPrayerRoomScene(canvas,{equipped:config,mood:"night",rainLevel:"off"});
       if(id!==generation){view.dispose();return;}scene=view;scene.start();status.textContent="Drag to explore · pinch to zoom";
-    }catch{if(id===generation)status.textContent="3D could not load on this device. Close to return to the furnished lounge.";}
+    }catch{if(id!==generation)return;
+      const panorama=node("div","sl-panorama");
+      const picture=node("div","sl-pan-picture");art(picture,10,96,1585,903);panorama.append(picture);
+      canvas.replaceWith(panorama);
+      function look(x,y){picture.style.transform="translate("+x+"%,"+y+"%)";}
+      panorama.onpointerdown=e=>panorama.setPointerCapture(e.pointerId);
+      panorama.onpointermove=e=>{if(!panorama.hasPointerCapture(e.pointerId))return;
+        const r=panorama.getBoundingClientRect();look(6-12*(e.clientX-r.left)/r.width,6-12*(e.clientY-r.top)/r.height);};
+      status.textContent="Panoramic view · drag to look around. 3D rendering is unavailable here.";}
+  }
+  function itemDetail(item, meaning, y){
+    openPanel(item.name);
+    const figure=node("div","sl-detail-art");
+    const frames={plant_olive:[1830,179,139],lantern_brass:[1880,147,135],rug_emerald:[1850,189,62],stand_walnut:[1825,207,111],art_geometry:[1816,180,100]};
+    const [x,w,h]=frames[item.id];
+    figure.style.aspectRatio=w+"/"+h;
+    art(figure,x,y+5,w,h);
+    panel.append(figure,node("p","sl-detail-caption",meaning+" · "+item.price+" coins"),node("p","sl-status",item.description),button("Inspect in 3D",()=>open3D(item),"sl-pill"));
+    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
   }
   function journal(){
     openPanel("Reflection journal");
@@ -88,7 +106,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const card=node("article","sl-card");art(card,1668,y+4,560,140);
     const info=node("div","sl-info"); info.append(node("h3","",item.name),node("small","",meaning));
     const controls=node("div","sl-controls"), price=node("span","sl-price",String(item.price));price.prepend(node("i","sl-coin","✵"));price.setAttribute("aria-label",item.price+" coins");
-    const preview=button("Preview",()=>open3D(item),"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
+    const preview=button("Preview",()=>itemDetail(item,meaning,y),"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
     controls.append(price,preview);card.append(info,controls);collection.append(card);
   }
   collection.append(button("Customize your room",()=>navigate("customize"),"sl-custom"));

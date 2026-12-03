@@ -5,7 +5,9 @@ import secrets
 
 import streamlit as st
 
-from prayer_room import ITEMS
+import prayer_room
+
+SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
 
 _ROOT = Path(__file__).parent
 _SCRIPT = (_ROOT / "prayer_room_lounge_scene.js").read_text() + "\n" + (_ROOT / "sanctuary.js").read_text()
@@ -30,7 +32,7 @@ def render():
     guest = st.session_state.setdefault("am_guest_storage_id", secrets.token_hex(16))
     profile = hashlib.sha256(str(account.get("user_id") or guest).encode()).hexdigest()
     st.markdown("<style>.stMainBlockContainer{max-width:100%;padding:1rem .6rem}.stApp{background:#0A0F1E}</style>", unsafe_allow_html=True)
-    result = _VIEW(data={"items": ITEMS, "profile": profile}, on_destination_change=lambda: None, key="sanctuary-entry")
+    result = _VIEW(data={"items": prayer_room.ITEMS, "profile": profile}, on_destination_change=lambda: None, key="sanctuary-entry")
     target = getattr(result, "destination", None)
     if target in ("cover", "review", "journey", "customize"):
         st.session_state["_am_studio_active_tab"] = "room" if target == "customize" else target

@@ -22,6 +22,11 @@ from language_support import available_translations, translated_verses, UI_STRIN
 from interface_locales import ui_text
 from dynamic_localization import get_ui_translations
 from tajweed_review import rubric_for_prompt, normalize_review
+import importlib
+import prayer_room
+
+if getattr(prayer_room, "SOURCE_MTIME", None) != pathlib.Path(prayer_room.__file__).stat().st_mtime_ns:
+    importlib.reload(prayer_room)
 from prayer_room import earn_recording_review
 
 
@@ -37,8 +42,10 @@ st.set_page_config(
 )
 
 if st.query_params.get("area") == "sanctuary":
-    from sanctuary_page import render as render_sanctuary
-    render_sanctuary()
+    import sanctuary_page
+    if getattr(sanctuary_page, "SOURCE_MTIME", None) != pathlib.Path(sanctuary_page.__file__).stat().st_mtime_ns:
+        importlib.reload(sanctuary_page)
+    sanctuary_page.render()
     st.stop()
 
 @st.cache_resource

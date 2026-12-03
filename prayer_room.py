@@ -12,6 +12,7 @@ import pathlib
 import sqlite3
 from contextlib import closing
 
+SOURCE_MTIME = pathlib.Path(__file__).stat().st_mtime_ns
 _DB = pathlib.Path(__file__).resolve().with_name("muallim.db")
 
 # Prices in spendable *coins*, not lifetime XP.
