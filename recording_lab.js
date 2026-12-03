@@ -506,10 +506,10 @@ export function mountRecitation(root,data){
     const row=add("div","",preparation);row.className="nurani-step";add("span",icon,row).className="nurani-icon";const copy=add("div","",row);add("strong",title,copy);add("p",description,copy);
   }
   if(data.avatar){const portraitPreview=add("img","",preparation);portraitPreview.src=data.avatar;portraitPreview.alt="";portraitPreview.className="nurani-prep-portrait";}
-  const reward=add("p","",preparation);reward.className="nurani-reward";
+  const reward=add("p","",preparation);reward.className="nurani-reward";const rewardCount=add("strong","",reward);const rewardCopy=add("span"," estimated hasanat for this reading",reward);reward.title="Illustrative letter-count estimate, not a guaranteed reward.";
   const settingsPanel=add("div","",footer);settingsPanel.className="nurani-settings";settingsPanel.hidden=true;
   controls.hidden=true;
-  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});reader.scrollIntoView({block:"start",behavior:"auto"});}else{controls.append(blindLabel,start);}};
+  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});canvas.scrollTop=0;}else{controls.append(blindLabel,start);}};
   back.onclick=()=>{if(typeof data.onBack==="function")data.onBack();else if(immersive)void leaveView();};
   topBack.onclick=()=>{if(opening||closing||mic)return;if(!preparation.hidden)setPreparation(false);else back.onclick();};
   recite.onclick=()=>{if(!mic&&!opening&&!closing)setPreparation(true);};
@@ -518,7 +518,7 @@ export function mountRecitation(root,data){
   const reviewRecording=add("button","Review recording",navigation);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
   reviewRecording.onclick=()=>showReview(reviewPane.hidden);
   const blindLabel=add("label","Recite from memory ",controls);
-  const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
+  const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;const memoryState=add("small",blind.checked?"On":"Off",blindLabel);memoryState.className="nurani-memory-state";blind.addEventListener("change",()=>{memoryState.textContent=blind.checked?"On":"Off"});
   const englishToggle=add("button","English hints",controls);
   
   englishToggle.className="recite-hint-toggle";
@@ -800,7 +800,7 @@ export function mountRecitation(root,data){
     }
     applyFilter();updateMemory();progress.max=Math.max(1,ordinal);progress.value=0;
     const letters=rows.reduce((sum,row)=>sum+row.w.reduce((n,w)=>n+(String(w).match(/\p{Script=Arabic}/gu)||[]).filter(c=>/\p{L}/u.test(c)).length,0),0);
-    reward.textContent=letters?"☾ "+(letters*10)+" hasanat · illustrative letter-count estimate, not a guaranteed reward":"☾ Every letter is an opportunity for reward";
+    rewardCount.textContent=letters?"☾ "+(letters*10):"☾";rewardCopy.textContent=letters?" estimated hasanat for this reading":" Every letter is an opportunity for reward";
   }
   function followWord(){
     if(!lit || followFrame)return;
