@@ -734,15 +734,16 @@ export default function(component) {
   let disposeRecitation;
   function selectTab(tab){
     const integrated=typeof mountRecitation==="function";
-    const memorising=integrated && tab==="cover";
+    const memorising=integrated && (tab==="cover"||tab==="read");
+    app.classList.toggle("nurani-mode",memorising);
     recitation.hidden=!memorising;
     if(!memorising && disposeRecitation){disposeRecitation();disposeRecitation=null;recitation.replaceChildren()}
     if(memorising && !disposeRecitation){
       if(live)void stopLive();
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
-        countsCsv:D.countsCsv,blind:D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("read"),
-        passageName:D.surahEnglish,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
+        countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("listen"),
+        passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
     }
     if(live && (tab==="journey"||tab==="listen"||tab==="room"||tab==="quiz"||tab==="review"))void stopLive();
     if((tab==="room"||tab==="quiz"||tab==="review") && !audio.paused)audio.pause();
@@ -769,7 +770,7 @@ export default function(component) {
     }
     layout.hidden=journey||room||quiz||review||memorising;
     journeyPanel.hidden=!journey;
-    hero.hidden=journey||room;
+    hero.hidden=journey||room||memorising;
     if(journey||room||quiz||review||memorising){return}
     // Switching between Read, Memorise and Listen resets stale playback
     // highlights. Only an actively playing reciter or mic can mark a word.
