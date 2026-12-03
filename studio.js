@@ -686,7 +686,8 @@ export default function(component) {
         }
         el.setAttribute("aria-label","English clue "+(i+1)+". Tap for pronunciation hints.");
       } else {
-        el.textContent=w.ar||"";
+        el.appendChild(CE("span","nurani-read-script",w.ar||""));
+        const gloss=CE("bdi","nurani-read-gloss",w.english||w.en||"Meaning unavailable");gloss.dir="ltr";el.appendChild(gloss);
         el.setAttribute("aria-label","Study Arabic word "+(w.tr||String(i+1)));
       }
       const view=()=>{selectPracticeWord(i);if(cover)showIndividualHint(i);else openWord(i)};
@@ -740,7 +741,7 @@ export default function(component) {
       if(live)void stopLive();
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
-        countsCsv:D.countsCsv,blind:D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english})),
+        countsCsv:D.countsCsv,blind:D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("read"),
         passageName:D.surahEnglish,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
     }
     if(live && (tab==="journey"||tab==="listen"||tab==="room"||tab==="quiz"||tab==="review"))void stopLive();
