@@ -383,7 +383,10 @@ export function mountRecitation(root,data){
   };
   const reader=add("section","");reader.className="recite-reader";reader.setAttribute("aria-label","Live recitation");
   const toolbar=add("div","",reader);toolbar.className="recite-toolbar";
-  const passage=add("div",data.passageName||"Live recitation",toolbar);passage.className="recite-passage";
+  const topBack=add("button","‹",toolbar);topBack.className="nurani-top-back";topBack.setAttribute("aria-label","Back");
+  const passage=add("div","",toolbar);passage.className="recite-passage";
+  const arabicTitle=add("span",data.passageArabic||"",passage);arabicTitle.className="nurani-title-ar";arabicTitle.lang="ar";
+  add("span",String(data.passageName||"Live recitation").toUpperCase(),passage).className="nurani-title-en";
   const emblem=add("span","۞",passage);emblem.className="nurani-emblem";
   const brand=add("small","NURANI SANCTUARY",passage);brand.className="nurani-brand";
   const fullscreen=add("button","Full screen",toolbar);
@@ -493,7 +496,7 @@ export function mountRecitation(root,data){
   const navigation=add("nav","",footer);navigation.className="nurani-nav";navigation.setAttribute("aria-label","Reader controls");
   const back=add("button","‹",navigation);back.setAttribute("aria-label","Back");
   const recite=add("button","",navigation);recite.className="nurani-primary";recite.setAttribute("aria-label","Recite");
-  add("span","♩",recite).className="nurani-mic";add("span","Recite",recite).className="nurani-nav-caption";
+  add("span","",recite).className="nurani-mic";add("span","Recite",recite).className="nurani-nav-caption";
   const settings=add("button","⚙",navigation);settings.setAttribute("aria-label","Settings");
   const start=add("button","Bismillah, I recite",controls),stop=add("button","Stop recording",controls);
   const preparation=add("section","",reading);preparation.className="nurani-prepare";preparation.hidden=true;
@@ -506,12 +509,13 @@ export function mountRecitation(root,data){
   const reward=add("p","",preparation);reward.className="nurani-reward";
   const settingsPanel=add("div","",footer);settingsPanel.className="nurani-settings";settingsPanel.hidden=true;
   controls.hidden=true;
-  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});preparation.scrollIntoView({block:"nearest",behavior:"auto"});}else{controls.append(blindLabel,start);}};
+  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});reader.scrollIntoView({block:"start",behavior:"auto"});}else{controls.append(blindLabel,start);}};
   back.onclick=()=>{if(typeof data.onBack==="function")data.onBack();else if(immersive)void leaveView();};
+  topBack.onclick=()=>{if(opening||closing||mic)return;if(!preparation.hidden)setPreparation(false);else back.onclick();};
   recite.onclick=()=>{if(!mic&&!opening&&!closing)setPreparation(true);};
   settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute("aria-expanded",String(!settingsPanel.hidden));};
   const cancelPrep=add("button","‹",preparation);cancelPrep.setAttribute("aria-label","Back to Mushaf");cancelPrep.className="nurani-cancel";cancelPrep.onclick=()=>{if(!opening)setPreparation(false);};
-  const reviewRecording=add("button","Review recording",controls);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
+  const reviewRecording=add("button","Review recording",navigation);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
   reviewRecording.onclick=()=>showReview(reviewPane.hidden);
   const blindLabel=add("label","Recite from memory ",controls);
   const blind=add("input","",blindLabel);blind.type="checkbox";blind.checked=!!data.blind;
@@ -753,6 +757,7 @@ export function mountRecitation(root,data){
     for(const row of rows){
       const line=add("div","",canvas);line.className="recite-line";
       line.dataset.ayah=row.a;
+      if(row.w.length<=2)line.classList.add("nurani-short");
       ayahLines.set(row.s+":"+row.a,line);
       if(rows.length>1){
         const jump=add("button",String(row.a),rail);
@@ -772,6 +777,7 @@ export function mountRecitation(root,data){
         const key=row.s+":"+row.a+":"+(i+1);wordNodes.set(key,node);
         const tags=row.p?referenceTags(word,row.p.slice(row.o[i],row.o[i+1]),row.w[i+1],row.w[i-1],row.iso[i]):[];
         const hints=wordRuleHints(word,tags,wordSites.get(i+1)||[]);
+        if(hints.length)node.classList.add("nurani-rule-word");
         hintsByWord.set(key,hints);
         const script=add("span","",node);script.className="recite-script";script.lang="ar";
         const clue=add("bdi",(row.s===2&&row.a===1&&i===0)?"Alif · Lam · Mim":(english[i]||""),node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
