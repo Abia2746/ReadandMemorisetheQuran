@@ -245,3 +245,49 @@
 .nurani-preparing .recite-line{background:transparent;box-shadow:none;border-color:transparent}
 .nurani-preparing .recite-canvas{max-height:min(40svh,26rem)}
 .nurani-preparing .recite-clue{background:#f7f0dd!important}
+
+/* Full composition: reference-inspired immersive Mushaf, not a sidebar card. */
+.am-app.nurani-mode{background:#082a2b;border-color:#c9a24b55;border-radius:0;min-height:100svh;--white:#f7f0dd;--gold:#c9a24b;--muted:#b9cfc4}
+.am-app.nurani-mode .am-top{background:#082a2b;border-color:#c9a24b44}
+.am-app.nurani-mode .am-tabs{background:#082a2b}
+.am-app.nurani-mode .am-stage{max-width:1100px;padding:0}
+.am-app.nurani-mode .timing-lab{border:0;border-radius:0;padding:clamp(.5rem,2vw,1.5rem)}
+.am-app.nurani-mode .recite-reader{max-width:none;min-height:calc(100svh - 9rem);display:flex;flex-direction:column}
+.nurani-mode .recite-reading{flex:1;gap:.65rem}
+.nurani-mode .recite-toolbar{position:relative;min-height:6rem;align-items:center;padding:1rem 3rem}
+.nurani-mode .recite-passage{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:.7rem;padding-top:2rem}
+.nurani-title-ar{font:clamp(2rem,4vw,3rem)/1.4 Amiri,"Amiri Quran",serif}
+.nurani-title-en{font:400 clamp(.9rem,2.4vw,1.5rem)/1.4 Georgia,serif;letter-spacing:.12em}
+.nurani-brand{flex-basis:100%;margin-top:.1rem}
+.timing-lab .nurani-top-back{position:absolute;left:.5rem;top:.9rem;width:3.5rem;height:3.5rem;padding:0;border-radius:50%;font-size:2rem;color:#f7f0dd;background:radial-gradient(circle at 30% 10%,#c9e3d48c,#366d61 50%,#143d36);border:2px solid #d9be83;box-shadow:inset 0 0 8px #e0e8c8aa,0 0 10px #d7c18c40}
+.nurani-mode .recite-canvas{max-height:none;min-height:0;overflow:visible;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;gap:.65rem;padding:.4rem .2rem;font-size:clamp(1.65rem,4.2vw,3.1rem)}
+.nurani-mode .recite-line{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:.12rem .25rem;margin:0;padding:.35rem .45rem .4rem}
+.nurani-mode .recite-line.nurani-short{flex:1 1 auto;max-width:100%}
+.nurani-mode .recite-line.nurani-short+.recite-line{flex:8 1 65%}
+.nurani-mode .recite-word{flex:0 0 auto;max-width:100%;min-width:0;line-height:1.2}
+.nurani-mode .recite-script{line-height:1.55}
+.nurani-mode .recite-labels{min-height:.8rem;line-height:1}
+.nurani-mode .recite-word .recite-clue:not([hidden]){font-size:clamp(.66rem,1.4vw,.95rem)}
+.nurani-mode .recite-footer{position:sticky;bottom:0;z-index:4;background:linear-gradient(0deg,#092c2bf5,#092c2bc9 75%,transparent);padding:.45rem .5rem 0}
+.nurani-mode .recite-rail{display:none}
+.nurani-mode .recite-filters{margin:0 .3rem}
+.nurani-mode .nurani-nav{margin:auto;max-width:36rem}
+.nurani-mic{position:relative;width:1.15rem;height:1.65rem;background:linear-gradient(90deg,#9d763c,#f9e6b1 45%,#c49b50);border-radius:1rem;margin:0 auto .25rem;box-shadow:0 0 4px #e7ca81}
+.nurani-mic::before{content:"";position:absolute;inset:.55rem -.38rem -.35rem;border:2px solid #e9c97f;border-top:0;border-radius:0 0 1.1rem 1.1rem}
+.nurani-mic::after{content:"";position:absolute;top:calc(100% + .35rem);left:50%;width:.12rem;height:.55rem;background:#e9c97f;box-shadow:0 .5rem 0 .2rem #e9c97f}
+.nurani-mode .nurani-preparing .recite-canvas{display:block;max-height:43svh;overflow:auto;text-align:center;font-size:clamp(1.9rem,4.8vw,3.4rem)}
+.nurani-mode .nurani-preparing .recite-line{display:block;background:none;border:0;box-shadow:none;padding:.25rem;margin:.25rem}
+.nurani-mode .nurani-preparing .recite-word{display:inline-flex}
+.nurani-mode .nurani-preparing .nurani-rule-word .recite-script{background:linear-gradient(145deg,#659b8f6e,#164b40a8);border:1px solid #e2c77d99;border-radius:.35rem;box-shadow:inset 0 0 10px #a7e1c96b,0 0 9px #a7e1c93b;padding:0 .16rem}
+.nurani-mode .nurani-preparing .recite-clue:not([hidden]){background:transparent!important;color:#c4d6c6;box-shadow:none;font-family:Georgia,serif;font-weight:400;letter-spacing:.035em}
+.nurani-mode .nurani-preparing .recite-footer{position:static;background:none;order:3}
+.nurani-mode .nurani-prepare{position:relative;z-index:2;margin:.25rem 0 0;padding:clamp(.9rem,2vw,1.6rem);border-radius:1.75rem;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.nurani-mode .nurani-prepare::before{content:"";position:absolute;inset:5px;border:1px solid #e3cb8b55;border-radius:inherit;pointer-events:none}
+.nurani-mode .nurani-prepare h2{font-size:clamp(1.5rem,3.5vw,2.3rem)}
+.nurani-mode .nurani-prepare h2::before,.nurani-mode .nurani-prepare h2::after{content:" ✧ ";color:#d7b777;font-size:.7em}
+.nurani-mode .nurani-step{min-height:3.35rem}
+.nurani-mode .nurani-prepare label{margin-top:.7rem;background:#91c6b221;box-shadow:inset 0 0 8px #d4e4d73b}
+.nurani-mode .nurani-reward{margin:1.3rem 0 .7rem}
+.nurani-mode .nurani-live .recite-canvas{max-height:55svh;overflow:auto}
+.nurani-mode .recite-reader:is([data-view=focus],[data-view=native]) .recite-canvas{max-height:55svh;overflow:auto}
+@media(max-width:480px){.nurani-mode .recite-toolbar{padding-inline:2.7rem}.timing-lab .nurani-top-back{width:2.8rem;height:2.8rem}.nurani-mode .recite-line.nurani-short+.recite-line{flex-basis:100%}.nurani-mode .recite-canvas{gap:.45rem}.nurani-mode .nurani-nav{gap:2rem}}
