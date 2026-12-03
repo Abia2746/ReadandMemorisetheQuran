@@ -49,15 +49,16 @@ class PrayerRoomTests(unittest.TestCase):
         self.assertEqual(room.get_room_state("Student")["coins"], 100)
 
     def test_purchase_equips_and_deducts_once(self):
-        room.earn("Student", "read", 2, 60, today="2026-11-19")
+        for ayah in range(1, 10):
+            room.earn("Student", "read", 2, ayah, today="2026-11-19")
         result = room.buy("Student", "plant_olive")
         self.assertTrue(result["ok"])
         state = room.get_room_state("Student")
-        self.assertEqual(state["coins"], 15)
+        self.assertEqual(state["coins"], 5)
         self.assertEqual(state["equipped"]["plant"], "plant_olive")
         self.assertIn("plant_olive",state["owned"])
         self.assertFalse(room.buy("Student", "plant_olive")["ok"])
-        self.assertEqual(room.get_room_state("Student")["coins"], 15)
+        self.assertEqual(room.get_room_state("Student")["coins"], 5)
 
     def test_unlock_requires_lifetime_xp(self):
         for day in ("2026-11-19", "2026-11-20","2026-11-21"):
@@ -69,7 +70,8 @@ class PrayerRoomTests(unittest.TestCase):
         self.assertFalse(room.unequip("Student", "unknown")["ok"])
 
     def test_remove_does_not_destroy_owned_item(self):
-        room.earn("Student", "read", 2, 60, today="2026-11-19")
+        for ayah in range(1, 10):
+            room.earn("Student", "read", 2, ayah, today="2026-11-19")
         room.buy("Student", "plant_olive")
         self.assertTrue(room.unequip("Student", "plant")["ok"])
         state = room.get_room_state("Student")

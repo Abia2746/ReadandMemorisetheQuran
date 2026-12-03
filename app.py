@@ -36,6 +36,11 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+if st.query_params.get("area") == "sanctuary":
+    from sanctuary_page import render as render_sanctuary
+    render_sanctuary()
+    st.stop()
+
 @st.cache_resource
 def _load_studio(source_mtime):
     import importlib
@@ -847,7 +852,11 @@ from supabase_auth import render_account
 def _account_dialog():
     render_account()
 
-plan_col, account_col = st.columns(2, gap="small")
+plan_col, account_col, lounge_col = st.columns(3, gap="small")
+with lounge_col:
+    if st.button("Sanctuary Lounge", key="open_sanctuary", use_container_width=True):
+        st.query_params["area"] = "sanctuary"
+        st.rerun()
 with plan_col:
     if st.button("✦ Plans & Pricing", key="am_open_pricing",
                  use_container_width=True):

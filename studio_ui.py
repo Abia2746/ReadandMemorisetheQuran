@@ -26,6 +26,7 @@ RECORDING_JS, RECORDING_CSS = load_recording_bundle()
 _STUDIO_CSS = RECORDING_CSS + (
     (_ROOT / "studio.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "apps/web/app/quiz.css").read_text(encoding="utf-8")
+    + "\n" + (_ROOT / "sanctuary.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "prayer_room.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "hifdh_planner.css").read_text(encoding="utf-8")
 )
@@ -33,6 +34,7 @@ _STUDIO_CSS = RECORDING_CSS + (
 # Prayer-room scene assets load only when the user selects that tab.
 _STUDIO_JS = RECORDING_JS + "\n" + (
     (_ROOT / "prayer_room_lounge_scene.js").read_text(encoding="utf-8")
+    + "\n" + (_ROOT / "sanctuary.js").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "prayer_room_ui.js").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "hifdh_planner_ui.js").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "studio_locales.js").read_text(encoding="utf-8")
@@ -144,6 +146,8 @@ def render_studio(
         "cloudAvailable": bool(configured_api_key()),
         "cloudSession": cloud_session,
         "cloudError": st.session_state.get("_am_live_cloud_error", ""),
+        "openCustomizer": st.session_state.pop("am_open_customizer", False),
+        "journalProfile": hashlib.sha256(str(account["user_id"] if account else st.session_state.get("am_guest_storage_id",profile)).encode()).hexdigest(),
         "resumeTab": last_study_tab or cloud_view.get("tab"),
         "resumeWord": cloud_view.get("cursor", -1),
         "words": words,

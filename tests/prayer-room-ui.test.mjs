@@ -40,7 +40,7 @@ const createPrayerRoomScene=async(canvas,options)=>{
   return {start(){},stop(){sceneStopped++},dispose(){sceneDisposed++},
     setMood(m){recordedMoods.push(m)},setRain(level){recordedRain.push(level)},resetCamera(){} };
 };
-const make=new Function("createPrayerRoomScene",src+"\nreturn attachPrayerRoom;")(createPrayerRoomScene);
+const make=new Function("createPrayerRoomScene","mountSanctuary",src+"\nreturn attachPrayerRoom;")(createPrayerRoomScene,()=>({hide(){},dispose(){}}));
 const ui={
   stage:new Element("div"),
   main:new Element("div"),tabs:new Element("div"),tabBtns:{},CE,btn,append,
@@ -51,6 +51,7 @@ let activeTab="read";
 const events=[];
 const component={setTriggerValue:(key,val)=>events.push({key,val})};
 const room=make(component,{
+  openCustomizer:true,
   meta:{s:2,a:60,end:61},
   prayerClock:{
     city:"London",cities:["London","Birmingham"],timezone:"Europe/London",
@@ -85,7 +86,7 @@ assert.equal(events[1].val.tab,"cover");
 ui.tabBtns.room.onclick();
 for(let i=0;i<4;i++)await Promise.resolve();
 assert.equal(sceneCalls,1,"3D scene initialized when prayer room opened");
-assert.equal(ui.stage.children.length,1);
+assert.equal(ui.stage.children.length,2);
 assert.equal(ui.stage.children[0].hidden,false);
 const mood=all(ui.stage).find(n=>n.tag==="select"&&n.attrs["aria-label"]==="Room lighting and time of day");
 assert.ok(mood,"Auto / Fajr / day / sunset / night selector exists");

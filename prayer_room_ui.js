@@ -64,7 +64,7 @@ function attachPrayerRoom(component, D, ui){
     asr:"Asr · golden hour",maghrib:"Maghrib · sunset",
     night:"Isha · moonlit",rain:"Rain · blue night"
   };
-  const tab=btn("✧ Prayer Room","am-tab");
+  const tab=btn("✧ Sanctuary","am-tab");
   tab.setAttribute("role","tab");
   tab.setAttribute("aria-selected","false");
   tab.onclick=()=>onNavigate("room");
@@ -482,30 +482,37 @@ function attachPrayerRoom(component, D, ui){
       controller?.resetCamera?.();
     }
   };
+  const galleryHost=CE("div","am-lounge-entry");
+  stage.appendChild(galleryHost);
+  galleryHost.hidden=true;
+  let customizing=Boolean(D.openCustomizer);
+  const galleryView=mountSanctuary(galleryHost,itemList,target=>{
+    if(target==="customize"){customizing=true;showRoom(true);}
+    else onNavigate(target);
+  },D.journalProfile||D.recordingProfile,equipped);
+  const backToCollection=btn("← Sanctuary Lounge","am-room-pill");
+  intro.appendChild(backToCollection);
+  backToCollection.onclick=()=>{customizing=false;showRoom(true);};
+  function showRoom(visible){
+    galleryHost.hidden=!visible||customizing;
+    if(galleryHost.hidden)galleryView.hide();
+    active=visible&&customizing;
+    page.hidden=!active;
+    if(!active){controller?.stop();stopRainSound();stopMoodRefresh();return;}
+    beginMoodRefresh();
+    if(!sceneStarted){sceneStarted=true;renderShop();void buildScene();}
+    else controller?.start();
+  }
   return {
     claim,
-    setVisible(visible){
-      active=visible;
-      page.hidden=!visible;
-      if(!visible){
-        controller?.stop();
-        stopRainSound();
-        stopMoodRefresh();
-        return;
-      }
-      beginMoodRefresh();
-      if(!sceneStarted){
-        sceneStarted=true;
-        renderShop();
-        void buildScene();
-      } else controller?.start();
-    },
+    setVisible:showRoom,
     setPracticeMode(tab){
       claim.hidden=tab!=="read"&&tab!=="cover";
       claimRead.hidden=tab!=="read";
       claimMem.hidden=tab!=="cover";
     },
     dispose(){
+      galleryView.dispose();
       sceneClosed=true;
       stopRainSound();
       stopMoodRefresh();
