@@ -160,3 +160,49 @@
 .recite-word[data-result=flagged]{border-bottom:2px solid #f4919d}
 
 .recite-word .recite-clue:not([hidden]){display:block;text-align:center;max-width:14em;white-space:normal;line-height:1.35;margin:.1rem auto}
+
+/* Nurani Sanctuary — original, scoped reader theme. */
+.timing-lab,.timing-lab .recite-dialog,.timing-lab .recite-reader[data-view=native]{color:#F7F0DD;background:radial-gradient(ellipse at 10% 0%,#39796a55,transparent 45%),radial-gradient(ellipse at 90% 100%,#42847433,transparent 40%),#0B2E25;color-scheme:dark}
+.recite-reader{color:#F7F0DD;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:1rem}
+.recite-toolbar{justify-content:center;text-align:center;border-bottom:1px solid #C9A24B55}
+.recite-passage{color:#F7F0DD;font-family:Georgia,serif;font-weight:400;letter-spacing:.04em}
+.nurani-brand{display:block;color:#C9A24B;font:600 .68rem/2 system-ui;letter-spacing:.22em;margin-top:.4rem}
+.recite-toolbar .recite-fullscreen{display:none}
+.recite-coach{grid-template-columns:5rem minmax(0,1fr);background:linear-gradient(145deg,#32695d,#123e34);border-color:#C9A24B66}
+.recite-canvas{background:transparent;border:0;color:#F7F0DD;padding:.35rem;scrollbar-color:#C9A24B #0B2E25;max-height:min(65svh,42rem)}
+.recite-line,.recite-line+.recite-line{padding:clamp(.65rem,2vw,1.3rem);margin:.6rem 0;border:1px solid #C9A24B99;border-radius:1.25rem;background:linear-gradient(145deg,#7fb3a34d,#164b40b3);box-shadow:inset 0 1px 1px #f7f0dd40,0 5px 14px #001b1840}
+.recite-word{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;vertical-align:top;max-width:100%;padding:.15em .2em}
+.recite-script{display:block;line-height:1.8}
+.recite-word .recite-clue:not([hidden]){display:block;color:#0B2E25;background:#F7F0DD;border:0;border-radius:999px;padding:.22rem .55rem;font:600 clamp(.68rem,1.4vw,.9rem)/1.35 system-ui;max-width:12em}
+.recite-labels{margin-top:.3rem;min-height:.8rem}
+.recite-ayah{color:#F7F0DD;border-color:#C9A24B}
+.recite-word.current{background:#e7c77c;color:#0B2E25;box-shadow:0 0 0 2px #C9A24B}
+.timing-lab button,.timing-lab .recite-controls select{background:#194b40;color:#F7F0DD;border-color:#C9A24B99}
+.timing-lab .recite-controls label,.recite-status,.recite-coach .recite-coach-detail{color:#F7F0DD}
+.timing-lab .recite-filters [aria-pressed=true],.timing-lab .recite-hint-toggle[aria-pressed=true]{background:#C9A24B;color:#0B2E25}
+.nurani-nav{display:flex;align-items:center;justify-content:center;gap:clamp(.4rem,4vw,2rem);padding:.65rem 0 max(.5rem,env(safe-area-inset-bottom))}
+.timing-lab .nurani-primary,.timing-lab .nurani-prepare button:not(.nurani-cancel){background:linear-gradient(125deg,#f7e4aa,#C9A24B,#e8ca85);color:#0B2E25;font-weight:700;border:1px solid #F7F0DD;box-shadow:0 4px 16px #C9A24B35}
+.timing-lab .nurani-primary{min-width:6rem;min-height:4rem}
+.nurani-settings{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.8rem;border:1px solid #C9A24B66;border-radius:1rem}
+.nurani-settings label{display:inline-flex;align-items:center;gap:.4rem;color:#F7F0DD}
+.nurani-prepare{box-sizing:border-box;border:1px solid #C9A24Baa;border-radius:1.5rem;padding:clamp(1rem,3vw,2rem);background:linear-gradient(145deg,#35756ad9,#103b32);box-shadow:inset 0 1px 1px #F7F0DD55;text-align:center}
+.nurani-prepare h2{font:400 clamp(1.5rem,3vw,2.25rem)/1.3 Georgia,serif;color:#F7F0DD;margin:.2rem}
+.nurani-subtitle{color:#e2d5b0;letter-spacing:.1em;margin:.3rem 0 1rem}
+.nurani-step{display:flex;align-items:center;gap:.8rem;text-align:left;padding:.65rem;margin:.55rem 0;border:1px solid #C9A24B66;border-radius:.9rem;background:#a9d2c317}
+.nurani-step strong{color:#F7F0DD;font:400 1.1rem Georgia,serif}
+.nurani-step p{color:#F7F0DD;font-size:.85rem;margin:.2rem 0}
+.nurani-icon{display:grid;place-items:center;flex:none;width:2.7rem;height:2.7rem;border-radius:.8rem;border:1px solid #C9A24B;color:#e8ca85;font-size:1.5rem}
+.nurani-prepare label{display:flex;align-items:center;justify-content:space-between;gap:1rem;border:1px solid #C9A24B66;border-radius:.8rem;padding:.7rem;color:#F7F0DD}
+.nurani-prepare input[type=checkbox]{appearance:none;width:3rem;height:1.65rem;border-radius:2rem;border:1px solid #C9A24B;background:#123c33;position:relative;cursor:pointer}
+.nurani-prepare input[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:1.25rem;height:1.25rem;background:#F7F0DD;border-radius:50%}
+.nurani-prepare input:checked{background:#C9A24B}
+.nurani-prepare input:checked::before{transform:translateX(1.25rem)}
+.nurani-reward{font-size:.85rem;color:#e9d4a1;margin:1rem 0}
+.timing-lab .nurani-prepare button:not(.nurani-cancel){width:100%;min-height:3.4rem;font-size:1.1rem}
+.nurani-cancel{display:block;margin:.7rem auto}
+.nurani-preparing .recite-canvas{max-height:16rem}
+.nurani-preparing .recite-coach{display:none}
+.nurani-preparing .recite-footer{order:3}
+.nurani-read-script{display:block}
+.nurani-read-gloss{display:block;max-width:12em;margin:.1rem auto;padding:.2rem .45rem;border-radius:99px;background:#F7F0DD;color:#0B2E25;font:600 .75rem/1.35 system-ui;text-align:center;white-space:normal}
+@media(prefers-reduced-motion:reduce){.nurani-prepare *, .nurani-nav *{transition:none}}
