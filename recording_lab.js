@@ -384,6 +384,7 @@ export function mountRecitation(root,data){
   const reader=add("section","");reader.className="recite-reader";reader.setAttribute("aria-label","Live recitation");
   const toolbar=add("div","",reader);toolbar.className="recite-toolbar";
   const passage=add("div",data.passageName||"Live recitation",toolbar);passage.className="recite-passage";
+  const brand=add("small","NURANI SANCTUARY",passage);brand.className="nurani-brand";
   const fullscreen=add("button","Full screen",toolbar);
   fullscreen.className="recite-fullscreen";
   const dialog=add("dialog","");dialog.className="recite-dialog";dialog.setAttribute("aria-label","Full-screen recitation");
@@ -487,7 +488,24 @@ export function mountRecitation(root,data){
   canvas.setAttribute("aria-label","Qur’an passage");
   const footer=add("div","",reading);footer.className="recite-footer";
   const controls=add("div","",footer);controls.className="recite-controls";
-  const start=add("button","Start reciting",controls),stop=add("button","Stop recording",controls);
+  const navigation=add("nav","",footer);navigation.className="nurani-nav";navigation.setAttribute("aria-label","Reader controls");
+  const back=add("button","‹ Back",navigation);
+  const recite=add("button","◉ Recite",navigation);recite.className="nurani-primary";
+  const settings=add("button","⚙ Settings",navigation);
+  const start=add("button","Bismillah, I recite",controls),stop=add("button","Stop recording",controls);
+  const preparation=add("section","",reading);preparation.className="nurani-prepare";preparation.hidden=true;
+  add("h2","Prepare your tilawa",preparation);add("p","Three simple steps",preparation).className="nurani-subtitle";
+  for(const [icon,title,description] of [["◇","Review the rules","Review the Tajweed cues for this passage."],["☾","A quiet place","Reduce background noise so the listener can follow."],["✧","Recite calmly","Pronounce each word clearly and take your time."]]){
+    const row=add("div","",preparation);row.className="nurani-step";add("span",icon,row).className="nurani-icon";const copy=add("div","",row);add("strong",title,copy);add("p",description,copy);
+  }
+  const reward=add("p","",preparation);reward.className="nurani-reward";
+  const settingsPanel=add("div","",footer);settingsPanel.className="nurani-settings";settingsPanel.hidden=true;
+  controls.hidden=true;
+  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});}else{controls.append(blindLabel,start);}};
+  back.onclick=()=>{if(typeof data.onBack==="function")data.onBack();else if(immersive)void leaveView();};
+  recite.onclick=()=>{if(!mic&&!opening&&!closing)setPreparation(true);};
+  settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute("aria-expanded",String(!settingsPanel.hidden));};
+  const cancelPrep=add("button","‹ Back to Mushaf",preparation);cancelPrep.className="nurani-cancel";cancelPrep.onclick=()=>{if(!opening)setPreparation(false);};
   const reviewRecording=add("button","Review recording",controls);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
   reviewRecording.onclick=()=>showReview(reviewPane.hidden);
   const blindLabel=add("label","Recite from memory ",controls);
@@ -516,6 +534,7 @@ export function mountRecitation(root,data){
     try{localStorage.setItem("al-muallim-recitation-text-size",textSize.value)}catch{}
     followWord();
   };
+  settingsPanel.append(englishToggle,speechLabel,previewVoice,textLabel,fullscreen);
   const synth=window.speechSynthesis;
   const arabicVoice=()=>{const voices=synth?.getVoices()||[];return voices.find(v=>/^ar[-_]SA/i.test(v.lang)&&/female|mageda|salma|hala|laila/i.test(v.name))||voices.find(v=>/^ar/i.test(v.lang)&&/female|salma|hala|laila/i.test(v.name))||voices.find(v=>/^ar[-_]SA/i.test(v.lang))||voices.find(v=>/^ar/i.test(v.lang));};
   let utterance=null,voiceTimer=0;
@@ -608,6 +627,7 @@ export function mountRecitation(root,data){
   say("ready",readyCue);
   stop.hidden=true;start.disabled=true;
   stop.disabled=true;
+  start.hidden=true;
   const status=add("p","Audio stays in this browser. Tap Stop recording when you finish.",footer);
   status.className="recite-status";
   status.setAttribute("role","status");
@@ -749,7 +769,7 @@ export function mountRecitation(root,data){
         const hints=wordRuleHints(word,tags,wordSites.get(i+1)||[]);
         hintsByWord.set(key,hints);
         const script=add("span","",node);script.className="recite-script";script.lang="ar";
-        const clue=add("bdi",english[i]||"",node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
+        const clue=add("bdi",english[i]||((row.s===2&&row.a===1&&i===0)?"Alif · Lam · Mim":""),node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
         const blank=add("span","",node);blank.className="recite-blank";blank.setAttribute("aria-hidden","true");
         for(const part of word.matchAll(/.\p{M}*/gu)){
           const hint=hints.find(h=>h.index===part.index);
@@ -768,6 +788,8 @@ export function mountRecitation(root,data){
       button.onclick=()=>{filter=kind;applyFilter()};
     }
     applyFilter();updateMemory();progress.max=Math.max(1,ordinal);progress.value=0;
+    const letters=rows.reduce((sum,row)=>sum+row.w.reduce((n,w)=>n+(String(w).match(/\p{Script=Arabic}/gu)||[]).filter(c=>/\p{L}/u.test(c)).length,0),0);
+    reward.textContent=letters?"☾ "+(letters*10)+" hasanat · illustrative letter-count estimate, not a guaranteed reward":"☾ Every letter is an opportunity for reward";
   }
   function followWord(){
     if(!lit || followFrame)return;
@@ -961,7 +983,7 @@ export function mountRecitation(root,data){
       }
       updateMemory();
     }catch{if(!dead)status.textContent="Recording interrupted. Please try again."}
-    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;previewVoice.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=false;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
+    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;previewVoice.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=true;navigation.hidden=false;controls.hidden=false;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
   }
   blind.onchange=()=>{revealedWords.clear();updateMemory()};
   stop.onclick=()=>void finish();
@@ -1106,7 +1128,7 @@ export function mountRecitation(root,data){
         else if(coach.dataset.state==="quiet" && quietSince===null){if(heard)guide();else say("listening","I’m listening.");}
         if(now-lastAudio<500)praiseInPause();
       },450);
-      start.hidden=true;stop.hidden=false;progress.hidden=false;
+      setPreparation(false);navigation.hidden=true;controls.hidden=false;start.hidden=true;stop.hidden=false;progress.hidden=false;
       paintScore(score.snapshot());
       teacherMotion?.react("guide");
       if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
