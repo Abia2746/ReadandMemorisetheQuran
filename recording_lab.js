@@ -501,7 +501,7 @@ export function mountRecitation(root,data){
   const reward=add("p","",preparation);reward.className="nurani-reward";
   const settingsPanel=add("div","",footer);settingsPanel.className="nurani-settings";settingsPanel.hidden=true;
   controls.hidden=true;
-  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});}else{controls.append(blindLabel,start);}};
+  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});}else{controls.append(blindLabel,start);}};
   back.onclick=()=>{if(typeof data.onBack==="function")data.onBack();else if(immersive)void leaveView();};
   recite.onclick=()=>{if(!mic&&!opening&&!closing)setPreparation(true);};
   settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute("aria-expanded",String(!settingsPanel.hidden));};
@@ -769,7 +769,7 @@ export function mountRecitation(root,data){
         const hints=wordRuleHints(word,tags,wordSites.get(i+1)||[]);
         hintsByWord.set(key,hints);
         const script=add("span","",node);script.className="recite-script";script.lang="ar";
-        const clue=add("bdi",english[i]||((row.s===2&&row.a===1&&i===0)?"Alif · Lam · Mim":""),node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
+        const clue=add("bdi",(row.s===2&&row.a===1&&i===0)?"Alif · Lam · Mim":(english[i]||""),node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
         const blank=add("span","",node);blank.className="recite-blank";blank.setAttribute("aria-hidden","true");
         for(const part of word.matchAll(/.\p{M}*/gu)){
           const hint=hints.find(h=>h.index===part.index);
@@ -983,7 +983,7 @@ export function mountRecitation(root,data){
       }
       updateMemory();
     }catch{if(!dead)status.textContent="Recording interrupted. Please try again."}
-    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;previewVoice.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=true;navigation.hidden=false;controls.hidden=false;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
+    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;previewVoice.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;stop.hidden=true;start.hidden=true;navigation.hidden=false;controls.hidden=true;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
   }
   blind.onchange=()=>{revealedWords.clear();updateMemory()};
   stop.onclick=()=>void finish();
