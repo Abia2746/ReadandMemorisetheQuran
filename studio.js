@@ -367,7 +367,8 @@ export default function(component) {
   let meterAnimation=0,micStream=null,micContext=null;
   let audioSegments=Array.isArray(D.segments)?D.segments:[];
   let currentAudioIdx=-1;
-  let repeatAwareEnabled=!repeatControls.hidden;
+  let repeatAwareEnabled=false;
+  repeatBtn.classList.remove("am-on");repeatBtn.setAttribute("aria-pressed","false");repeatBtn.textContent="⟲ Enable repeat analysis";
   const smartAudioTracks=new Map();
   const smartAudioErrors=new Map();
   let audioAnalysisQueue=Promise.resolve();
@@ -1038,7 +1039,8 @@ export default function(component) {
         behavior:"auto",block:"nearest",inline:"nearest"
       });
     }
-    playCaption.textContent=(audio.paused?"Ready · ":"Playing ")+String(D.reciter||"reciter")+" · "+meta.s+":"+ayah+" · "+playbackReason+(index>=0?" · "+(words[index]?.ar||""):"");
+    const caption=(audio.paused?"Ready · ":"Playing ")+String(D.reciter||"reciter")+" · "+meta.s+":"+ayah+" · "+playbackReason;
+    if(playCaption.textContent!==caption)playCaption.textContent=caption;
     playbackTimingWarning=playbackReason;
   }
   function stopPlaybackFollow(){
@@ -1060,7 +1062,7 @@ export default function(component) {
     stopPlaybackFollow();
     if(!live){
       playbackFrame=requestAnimationFrame(playbackFollowFrame);
-      if(repeatAwareEnabled)void requestAudioAwareFollowing(playingIndex);
+      // Playback never starts expensive acoustic analysis automatically.
     }
   }
   const repaintPlayback=()=>{lastPlaybackUiKey="";showPlaybackPosition();};
@@ -1068,8 +1070,8 @@ export default function(component) {
   audio.onseeked=repaintPlayback;
   audio.ontimeupdate=showPlaybackPosition;
   audio.onplaying=()=>{if(!audio.paused){repaintPlayback();if(playbackFrame===null)playbackFrame=requestAnimationFrame(playbackFollowFrame);}};
-  const readerRedrawObserver=new MutationObserver(()=>{if(!audio.paused&&!audio.ended)repaintPlayback();});
-  readerRedrawObserver.observe(recitation,{childList:true,subtree:true});
+  // No subtree observer: updating the player caption inside the reader would
+  // retrigger it indefinitely and starve Safari of rendering/audio events.
   const resumeVisiblePlayback=()=>{if(!document.hidden&&!audio.paused&&!audio.ended){repaintPlayback();if(playbackFrame===null)playbackFrame=requestAnimationFrame(playbackFollowFrame);}};
   document.addEventListener("visibilitychange",resumeVisiblePlayback);
   audio.onplay=async()=>{
@@ -1095,7 +1097,6 @@ export default function(component) {
       audio.src=playlist[playingIndex];
       analyseRepeatBtn.textContent=smartAudioTracks.has(playingIndex)
         ?"✓ Audio analysis ready":"✧ Analyse repeats";
-      if(repeatAwareEnabled)void requestAudioAwareFollowing(playingIndex);
       audio.play().catch(()=>{playCaption.textContent="Tap Play to continue to the next ayah."});
     }else{
       playingIndex=0;
@@ -1889,7 +1890,7 @@ export default function(component) {
     Promise.resolve().then(()=>{if(!live&&!starting)void micButton.onclick()});
   }
   return ()=>{
-    readerRedrawObserver.disconnect();document.removeEventListener("visibilitychange",resumeVisiblePlayback);
+    document.removeEventListener("visibilitychange",resumeVisiblePlayback);
     disposeRecitation?.();
     clearTimeout(revealTimer);
     prayerRoom.dispose();
