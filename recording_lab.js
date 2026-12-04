@@ -774,7 +774,7 @@ export function mountRecitation(root,data){
       const english=row.s===data.surah?orderedEnglishHints(row.w,previewByAyah.get(String(row.a))):[];
       row.w.forEach((word,i)=>{
         const node=add("span","",line);node.className="recite-word";node.dataset.ordinal=++ordinal;
-        const key=row.s+":"+row.a+":"+(i+1);wordNodes.set(key,node);
+        const key=row.s+":"+row.a+":"+(i+1);node.dataset.audioKey=key;wordNodes.set(key,node);
         const tags=row.p?referenceTags(word,row.p.slice(row.o[i],row.o[i+1]),row.w[i+1],row.w[i-1],row.iso[i]):[];
         const hints=wordRuleHints(word,tags,wordSites.get(i+1)||[]);
         if(hints.length)node.classList.add("nurani-rule-word");
