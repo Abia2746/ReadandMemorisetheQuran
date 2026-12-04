@@ -1008,6 +1008,7 @@ export function mountRecitation(root,data){
     setPreparation(false);navigation.hidden=true;controls.hidden=false;start.hidden=true;stop.hidden=true;
     reader.classList.add("nurani-starting");
     loading("Preparing live microphone recognition…");
+    let startupStage="initialising reader";
     try{
       data.onRecordingStart?.();
       if(!sdk){await prepare();status.textContent="Recorder ready. Tap Recite, then Bismillah again to grant microphone access.";return}
@@ -1017,22 +1018,28 @@ export function mountRecitation(root,data){
       const policy=document.permissionsPolicy||document.featurePolicy;
       if(policy?.allowsFeature && !policy.allowsFeature("microphone"))throw Error(micHelp);
       if(!navigator.mediaDevices?.getUserMedia)throw Error(micHelp);
+      startupStage="microphone permission";
       prepared=sdk.prepareMicrophone();
       await awaitRecorderStep(prepared.stream,15000,abort.signal,"Microphone did not respond within 15 seconds. "+micHelp);
+      startupStage="speech model";
       if(!engine){
         loading("Preparing the speech model · the first download may take a minute.");
         await warmModel();
       }
       if(dead)return;
+      startupStage="passage alignment";
       tracker=continuousTracker(reference,selection);autoState=null;
       interrupted=false;blind.disabled=true;drill.disabled=true;previewVoice.disabled=true;
       const capture=prepared;
-      void navigator.wakeLock?.request("screen").then(lock=>{
+      void Promise.resolve(navigator.wakeLock?.request("screen")).then(lock=>{
+        if(!lock)return;
         if(dead||closing||prepared!==capture)void lock.release();else wake=lock;
       }).catch(()=>{});
+      startupStage="recording state";
       clearRecording();samples=new Float32Array(16000);count=0;
       score=recitationScore([...wordNodes.keys()]);
 
+      startupStage="recognition session";
       const take=engine.startMemorization({surah:selection.surah,fromAyah:selection.first,toAyah:selection.end},
         {confirm:{after:"next-word"},minConfidence:.60});
       session=take;
@@ -1122,8 +1129,10 @@ export function mountRecitation(root,data){
         }
         praiseInPause();
       }
+      startupStage="audio input";
       captureInput=recitationInput(take,new Float32Array(16000),Infinity,microphoneConditioner(),coachFromEvidence);
       loading("Starting audio capture…");
+      startupStage="audio capture";
       mic=await awaitRecorderStep(engine.listen(captureInput,{prepared,vad:false,onLevel:db=>{
         const now=performance.now();lastAudio=now;
         loudness=Math.max(db,loudness-.25);
@@ -1152,14 +1161,14 @@ export function mountRecitation(root,data){
       teacherMotion?.react("guide");
       if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
       status.textContent=recordStatus;
-    }catch(error){blind.disabled=false;previewVoice.disabled=false;spotlight(null);
+    }catch(error){console.error("Al-Muallim recording startup",startupStage,error);blind.disabled=false;previewVoice.disabled=false;spotlight(null);
       say("ready",readyCue);
-      await wake?.release().catch(()=>{});wake=null;session?.dispose();session=null;prepared?.release();prepared=null;
+      clearInterval(healthTimer);const failedMic=mic;mic=null;try{await failedMic?.stop()}catch(_){};try{await wake?.release()}catch(_){};wake=null;try{session?.dispose()}catch(_){};session=null;try{prepared?.release()}catch(_){};prepared=null;reader.classList.remove("nurani-live");
       if(!dead){
         if(["NotAllowedError","SecurityError"].includes(error?.name))status.textContent="Microphone access was blocked. "+micHelp;
         else if(error?.name==="NotFoundError")status.textContent="No microphone is available. Connect one and try again.";
         else if(error?.message===modelHelp||error?.message?.endsWith(micHelp))status.textContent=error.message;
-        else status.textContent="Recording could not start. Check microphone access and your connection, then retry.";
+        else status.textContent="Recording failed at "+startupStage+": "+String(error?.name||"Error")+" — "+String(error?.message||error).slice(0,240)+". Tap Recite to retry.";
       }}
     finally{busy.hidden=true;opening=false;reader.classList.remove("nurani-starting");start.disabled=dead||!!mic||closing;if(!dead&&!mic){navigation.hidden=false;controls.hidden=true;start.hidden=true;prepStatus.textContent=status.textContent;}if(dead && !closing)await engine?.dispose();}
   };
