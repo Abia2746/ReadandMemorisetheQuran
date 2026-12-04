@@ -68,7 +68,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const status=node("p","sl-status","Building the interactive sanctuary…");
     const controls=node("div","sl-inspect-controls");
     const weather=node("select","sl-weather");weather.setAttribute("aria-label","Rain intensity");
-    for(const [value,label] of [["off","Clear sky"],["light","Gentle rain"],["steady","Steady rain"],["heavy","Heavy rain"]]){const opt=node("option","",label);opt.value=value;weather.append(opt);}
+    for(const [value,label] of [["off","Clear sky"],["drizzle","Gentle rain"],["steady","Steady rain"],["storm","Heavy rain"]]){const opt=node("option","",label);opt.value=value;weather.append(opt);}
     weather.value=rain;weather.onchange=()=>{rain=weather.value;scene?.setRain(rain);};
     controls.append(button("Walk forward",()=>scene?.moveView?.(1),"sl-pill"),button("Step back",()=>scene?.moveView?.(-1),"sl-pill"),button("Room view",()=>scene?.resetCamera(),"sl-pill"),weather);
     if(item)controls.append(button("Inspect object",()=>scene?.focusItem(item.id),"sl-pill"));
