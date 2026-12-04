@@ -71,12 +71,17 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     for(const [value,label] of [["off","Clear sky"],["drizzle","Gentle rain"],["steady","Steady rain"],["storm","Heavy rain"]]){const opt=node("option","",label);opt.value=value;weather.append(opt);}
     weather.value=rain;weather.onchange=()=>{rain=weather.value;scene?.setRain(rain);};
     controls.append(button("Walk forward",()=>scene?.moveView?.(1),"sl-pill"),button("Step back",()=>scene?.moveView?.(-1),"sl-pill"),button("Room view",()=>scene?.resetCamera(),"sl-pill"),weather);
-    if(item)controls.append(button("Inspect object",()=>scene?.focusItem(item.id),"sl-pill"));
-    panel.append(canvas,controls,status);
+    const edit=node("div","sl-inspect-controls");
+    const selection=node("select","sl-weather");selection.setAttribute("aria-label","Object to move");
+    for(const [key] of gallery){const entry=items.find(i=>i.id===key);if(entry){const option=node("option","",entry.name);option.value=key;selection.append(option)}}
+    if(item)selection.value=item.id;
+    selection.onchange=()=>scene?.focusItem(selection.value);
+    edit.append(selection,button("Inspect",()=>scene?.focusItem(selection.value),"sl-pill"),button("←",()=>scene?.moveItem(-.2,0),"sl-pill"),button("→",()=>scene?.moveItem(.2,0),"sl-pill"),button("↑",()=>scene?.moveItem(0,.2),"sl-pill"),button("↓",()=>scene?.moveItem(0,-.2),"sl-pill"),button("Rotate",()=>scene?.rotateItem(Math.PI/12),"sl-pill"),button("Reset object",()=>scene?.resetItem(),"sl-pill"));
+    panel.append(canvas,controls,edit,status);
     try{
       const decor={rug:"rug_emerald",rehal:"stand_walnut",plant:"plant_olive",lamp:"lantern_brass",shelf:"shelf_walnut",art:"art_geometry",...equipped};
       if(item)decor[item.category]=item.id;
-      const view=await createPrayerRoomScene(canvas,{equipped:decor,mood:"night",rainLevel:rain,blueHour:true,previewItem:item?.id,onStatus:message=>{if(id===generation)status.textContent=message}});
+      const view=await createPrayerRoomScene(canvas,{equipped:decor,mood:"night",rainLevel:rain,blueHour:true,previewItem:item?.id||selection.value,onSelect:key=>{selection.value=key},onStatus:message=>{if(id===generation)status.textContent=message}});
       if(id!==generation){view.dispose();return;}
       scene=view;scene.start();if(item)scene.focusItem(item.id);
       status.textContent=item?"Live 3D preview · no coins spent · drag or pinch to inspect":"Live 3D · drag to look around · pinch to zoom";
@@ -104,7 +109,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const preview=button("Preview",()=>{open3D(item);if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});},"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
     controls.append(price,preview);card.append(info,controls);collection.append(card);
   }
-  collection.append(button("Customize room · classic 3D editor",()=>navigate("customize"),"sl-custom"));
+  collection.append(button("Customize your room",()=>open3D(null),"sl-custom"));
   room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
   return {hide(){pause();close(false);},dispose(){pause();close(false);shell.remove();}};
 }
