@@ -969,6 +969,7 @@ export default function(component) {
     const ayah=selectCurrentAyah();
     const segments=audioTimings.get(ayah)||[];
     const expected=words.filter(w=>Number(w.ayah)===ayah).length;
+    if(!segments.length)return {segments:null,reason:"No source-matched word timing for this ayah"};
     if(segments.some((seg,i)=>Number(words[seg.word]?.ayah)!==ayah||(i>0&&seg.start<segments[i-1].start))||new Set(segments.map(seg=>seg.word)).size!==expected)return {segments:null,reason:"Word timing failed alignment validation"};
     if(!segments.length || segments.length!==expected){
       return {segments:null,reason:"No source-matched word timing for this ayah"};
@@ -1039,7 +1040,7 @@ export default function(component) {
         behavior:"auto",block:"nearest",inline:"nearest"
       });
     }
-    const caption=(audio.paused?"Ready · ":"Playing ")+String(D.reciter||"reciter")+" · "+meta.s+":"+ayah+" · "+playbackReason;
+    const caption=(audio.paused?"Ready · ":"Playing ")+String(D.reciter||"reciter")+" · "+meta.s+":"+ayah+" · "+playbackReason+" · "+(segments?segments.length+" timed words": "No usable timing")+" / "+words.filter(w=>Number(w.ayah)===ayah).length+" words";
     if(playCaption.textContent!==caption)playCaption.textContent=caption;
     playbackTimingWarning=playbackReason;
   }
