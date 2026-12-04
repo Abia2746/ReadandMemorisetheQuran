@@ -988,7 +988,7 @@ export default function(component) {
     if(live||recitation.querySelector(".nurani-live"))return;
     const ayah=selectCurrentAyah();
     const {segments,reason}=timingForCurrentRecording();
-    const smart=repeatAwareEnabled?smartAudioTracks.get(playingIndex):null;
+    const smart=(repeatAwareEnabled||!segments)?smartAudioTracks.get(playingIndex):null;
     let index=-1;
     let playbackReason=reason;
     const smartHasRepeat=Boolean(smart?.some(item=>item.repeat));
@@ -1021,7 +1021,7 @@ export default function(component) {
     // Reader/Memorise words must not change merely because metadata loaded.
     const followAudio=currentTab!=="room"&&!audio.paused&&!audio.ended;
     const targetWord=words[index];const pos=targetWord?words.slice(0,index+1).filter(w=>Number(w.ayah)===Number(targetWord.ayah)).length:0;
-    recitation.querySelectorAll(".recite-word[data-audio-key]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&Boolean(targetWord)&&el.dataset.audioKey===meta.s+":"+targetWord.ayah+":"+pos));
+    recitation.querySelectorAll(".recite-word[data-audio-key]").forEach(el=>{const active=followAudio&&Boolean(targetWord)&&el.dataset.audioKey===meta.s+":"+targetWord.ayah+":"+pos;el.classList.toggle("recite-audio-current",active);});
     verseRecallPanel.querySelectorAll("[data-audio-word]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&Number(el.dataset.audioWord)===index));
     wordNodes.forEach((el,i)=>{
       el.classList.toggle("am-active",followAudio&&index>=0&&i===index);
@@ -1056,7 +1056,7 @@ export default function(component) {
     stopPlaybackFollow();
     if(!live){
       playbackFrame=requestAnimationFrame(playbackFollowFrame);
-      if(repeatAwareEnabled)void requestAudioAwareFollowing(playingIndex);
+      if(repeatAwareEnabled||!timingForCurrentRecording().segments)void requestAudioAwareFollowing(playingIndex);
     }
   }
   audio.onloadedmetadata=showPlaybackPosition;
@@ -1066,7 +1066,7 @@ export default function(component) {
     playNow.textContent="Ⅱ Pause reciter";
     stopVowelPlayback();
     if(live)await stopLive();
-    if(!audio.paused)startPlaybackFollow();
+    if(!audio.paused){lastPlaybackUiKey="";showPlaybackPosition();startPlaybackFollow();}
   };
   audio.onpause=()=>{
     playNow.textContent="▶ Play reciter";stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));
@@ -1085,7 +1085,7 @@ export default function(component) {
       audio.src=playlist[playingIndex];
       analyseRepeatBtn.textContent=smartAudioTracks.has(playingIndex)
         ?"✓ Audio analysis ready":"✧ Analyse repeats";
-      if(repeatAwareEnabled)void requestAudioAwareFollowing(playingIndex);
+      if(repeatAwareEnabled||!timingForCurrentRecording().segments)void requestAudioAwareFollowing(playingIndex);
       audio.play().catch(()=>{playCaption.textContent="Tap Play to continue to the next ayah."});
     }else{
       playingIndex=0;
