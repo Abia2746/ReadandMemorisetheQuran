@@ -28,3 +28,7 @@
 .am-app .recite-word.recite-audio-current .recite-script [data-rule]{color:inherit!important}
 .am-app .recite-word.recite-audio-current .recite-clue{box-shadow:0 0 9px #f4d18488}
 .am-app .am-review-audio-word{display:inline-block;margin:.1em .12em}
+
+/* Visible playback cue even when memorisation masks the Arabic. */
+.am-app .recite-word.recite-audio-current{background:radial-gradient(ellipse,#c9ffe045,#d4af6a24 70%)!important;outline:2px solid #F5E0A0!important;outline-offset:3px;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important;border-radius:12px!important}
+.am-app .recite-word.recite-audio-current :is(.recite-blank,.recite-clue){color:#06231f!important;background:#F5E0A0!important;box-shadow:0 0 12px #E8C97A!important}
