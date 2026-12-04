@@ -911,6 +911,87 @@ if home_area == "home":
             st.rerun()
     st.stop()
 
+
+# Dedicated passage selection dashboard, using the existing canonical data and audio catalogue.
+if home_area in ("memorise", "recite"):
+    st.markdown("""
+<style>
+.stApp{background:radial-gradient(ellipse at 95% 5%,#8fb8a34d,transparent 30%),radial-gradient(ellipse at 0% 85%,#77b6a345,transparent 35%),linear-gradient(145deg,#06231f,#071e25 55%,#0b3a33)!important}
+[data-testid="stMainBlockContainer"]{max-width:760px!important;padding:1rem 1rem 2rem!important}
+[data-testid="stSidebar"],[data-testid="stHeader"]{display:none!important}
+.stApp [data-testid="stVerticalBlockBorderWrapper"],.stApp [data-testid="stVerticalBlock"][data-testid]{border-color:#d4af6a70}
+.stApp [data-testid="stVerticalBlockBorderWrapper"]{border-radius:24px!important;background:radial-gradient(ellipse at 10% 0%,#d1e9dd30,transparent 55%),linear-gradient(145deg,#ffffff12,#a6d9c00b);backdrop-filter:blur(22px);box-shadow:inset 0 1px 3px #f7f0dd80,inset 0 0 18px #bde8d428,0 6px 20px #001c1840}
+.stApp [data-baseweb="select"]>div,.stApp [data-baseweb="input"]>div,.stApp input{background:#ffffff0d!important;border-color:#d4af6a70!important;color:#f5ead0!important}
+.stApp label,.stApp [data-testid="stWidgetLabel"] p{color:#f5ead0!important}
+.stApp [data-testid="stSlider"] [role="slider"]{background:#e8c97a!important}
+.stApp .stButton button[kind="primary"]{background:linear-gradient(110deg,#b99a5e,#ffe6a4,#b99a5e)!important;color:#06231f!important;box-shadow:0 0 18px #e8c97a66,inset 0 0 0 2px #fff0bc77}
+.stApp .stButton button[kind="secondary"]{background:#ffffff0d!important;border-color:#d4af6a80!important;color:#f5ead0!important}
+.ns-hero{position:relative;overflow:hidden;border:1px solid #d4af6a99;border-radius:24px;padding:20px;background:radial-gradient(ellipse at 90% 15%,#d8f6dd44,transparent 55%),linear-gradient(150deg,#ffffff15,#ffffff05);box-shadow:inset 0 1px 2px #f5ead0aa,inset 0 0 20px #c7f0dc22}
+.ns-hero h2{font:400 32px Georgia!important;line-height:1.15!important;margin:0;color:#f5ead0!important}.ns-hero em{color:#d4af6a}.ns-hero p{color:#b9cbbf!important;font-size:13px;margin:9px 0 0}
+.ns-step{font:400 19px Georgia;color:#f5ead0;display:flex;align-items:center;gap:8px}.ns-step b{font:12px system-ui;color:#d4af6a;border:1px solid #d4af6a99;border-radius:50%;width:30px;height:30px;display:grid;place-items:center}
+.ns-preview{border:1px solid #d4af6a88;border-radius:18px;padding:12px;background:linear-gradient(145deg,#d9f3df22,#ffffff08);box-shadow:inset 0 1px 3px #f5ead077,inset 0 0 12px #c9ead733}
+.ns-preview .ar{font:27px/1.9 Amiri,serif;color:#f5ead0;text-align:center;direction:rtl}
+.ns-preview small{color:#d4af6a}.ns-top{display:flex;justify-content:space-between;align-items:center;color:#e8d2a3;font:23px Georgia;margin-bottom:12px}.ns-top a,.ns-nav a{color:#f5ead0!important;text-decoration:none!important}
+.ns-nav{display:flex;justify-content:space-around;border:1px solid #d4af6a88;border-radius:99px;background:#ffffff12;padding:12px;font:12px system-ui;margin-top:8px}
+</style>
+<div class="ns-top"><span>۞ Al-Mu’allim</span><a href="?area=profile" target="_self">Sign in</a></div>
+<div class="ns-hero"><h2>Memorise with<br><em>intention.</em></h2><p>Choose your path, recite, and grow in reward.</p><div style="position:absolute;right:17px;top:20px;font-size:55px;color:#e5ce99;text-shadow:0 0 22px #d4af6a">۞</div></div>
+""", unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown('<div class="ns-step"><b>01</b> Choose Surah</div>', unsafe_allow_html=True)
+        query = st.text_input("Search Surah", placeholder="Search Surah…", key="ns_search", label_visibility="collapsed")
+        matches = [n for n in range(1,115) if not query.strip() or query.casefold() in " ".join(SURAH_TITLES.get(n, ("", ""))).casefold() or query.strip()==str(n)]
+        if not matches:
+            st.caption("No matching surah.")
+            matches = [int(st.session_state.surah)]
+        current = int(st.session_state.get("ns_surah", st.session_state.surah))
+        if current not in matches:
+            st.session_state["ns_surah"] = matches[0]
+        def ns_reset():
+            st.session_state.pop("ns_range", None)
+        chosen = st.selectbox("Choose Surah", matches, index=matches.index(current) if current in matches else 0,
+            format_func=lambda n: f"{n}. {SURAH_TITLES.get(n, ('', str(n)))[1]} · {SURAH_TITLES.get(n, ('', ''))[0]} · {AYAHS[n]} ayahs",
+            key="ns_surah", on_change=ns_reset, label_visibility="collapsed")
+    with st.container(border=True):
+        st.markdown('<div class="ns-step"><b>02</b> Choose Verses</div>', unsafe_allow_html=True)
+        old_start = int(st.session_state.ayah) if chosen == int(st.session_state.surah) else 1
+        old_end = int(st.session_state.end_ayah) if chosen == int(st.session_state.surah) else min(5, AYAHS[chosen])
+        start, end = st.slider("Verse range", 1, AYAHS[chosen], (min(old_start, AYAHS[chosen]), min(max(old_start, old_end), AYAHS[chosen])), key="ns_range")
+        st.caption(f"Selected range {start}–{end} · {end-start+1} ayahs selected")
+        preview_words = []
+        try:
+            preview_words = fetch_words(chosen, start, "en")
+            preview = html_escape.escape(" ".join(w["ar"] for w in preview_words))
+            st.markdown(f'<div class="ns-preview"><small>✧ Preview · Ayah {start}</small><div class="ar" lang="ar">{preview}</div></div>', unsafe_allow_html=True)
+        except Exception:
+            st.caption("Preview unavailable. Try again when connected.")
+    with st.container(border=True):
+        st.markdown('<div class="ns-step"><b>03</b> Choose Reciter</div>', unsafe_allow_html=True)
+        available = list(RECITERS)
+        preferred = st.session_state.get("selected_reciter", "Yasser Al-Dosari")
+        selected_reciter = st.radio("Choose Reciter", available, index=available.index(preferred) if preferred in available else 0, horizontal=True, key="ns_reciter", label_visibility="collapsed")
+        st.audio(audio_url(chosen, start, RECITERS[selected_reciter]["folder"]))
+    with st.container(border=True):
+        st.markdown('<div class="ns-step"><b>04</b> Begin</div>', unsafe_allow_html=True)
+        if end-start+1>10:
+            st.caption("Choose up to 10 ayahs per practice session.")
+        if st.button("Begin Memorising  →" if home_area=="memorise" else "Prepare your tilawa  →", type="primary", use_container_width=True, disabled=end-start+1>10):
+            st.session_state.name = st.session_state.name or "Guest"
+            st.session_state.surah = chosen
+            st.session_state.ayah = start
+            st.session_state.end_ayah = end
+            st.session_state.selected_reciter = selected_reciter
+            st.session_state.quran_nav_surah = chosen
+            st.session_state.quran_nav_start = start
+            st.session_state.quran_nav_end = end
+            st.session_state.quran_nav_reciter = selected_reciter
+            st.session_state.am_study_destination = "practice"
+            st.session_state["_am_studio_active_tab"] = "cover"
+            st.query_params["area"] = "session"
+            st.rerun()
+    st.markdown('<nav class="ns-nav"><a href="?area=home" target="_self">⌂ Home</a><a href="?area=mushaf" target="_self">Library</a><a href="?area=review" target="_self">Progress</a><a href="?area=profile" target="_self">Profile</a></nav>', unsafe_allow_html=True)
+    st.stop()
+
 if home_area in ("mushaf", "memorise", "recite", "review"):
     if not st.session_state.name:
         st.session_state.name = "Guest"
