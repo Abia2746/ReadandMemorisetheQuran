@@ -31,7 +31,7 @@ async function createPrayerRoomScene(canvas,config={}){
   const B=await loadPrayerBabylon();
   if(!canvas||!canvas.isConnected)throw Error("The Prayer Room canvas was closed.");
   const equipped=config.equipped||{};
-  const mobile=/iPad|iPhone|Android/i.test(navigator.userAgent||"")||
+  const mobile=/iPad|iPhone|Android/i.test(navigator.userAgent||"")||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent||""))||
     (window.innerWidth||1200)<820;
   const reduced=Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
   let disposed=false,running=false,resizeObserver=null;
@@ -85,7 +85,7 @@ async function createPrayerRoomScene(canvas,config={}){
     m.alpha=alpha;m.backFaceCulling=false;
     return m;
   }
-  const plaster=material("Warm limewash, woven mineral","#c6b19a",.98);
+  const plaster=material("Warm limewash, woven mineral",config.blueHour?"#21423e":"#c6b19a",.98);
   const marble=material("Cream travertine","#e8d7bd",.79);
   const timber=material("Smoked antique walnut","#684631",.77);
   const darkTimber=material("Black walnut in shadow","#3e2c25",.7);
@@ -750,8 +750,8 @@ async function createPrayerRoomScene(canvas,config={}){
     const midnight=equipped.rug==="rug_midnight";
     const jade=equipped.rug==="rug_emerald";
     const rose=equipped.rug==="rug_rose",ivory=equipped.rug==="rug_ivory";
-    const base=midnight?"#263b4b":jade?"#3e695e":rose?"#b77f85":ivory?"#eee0c8":"#b79b7a";
-    const secondary=midnight?"#566980":jade?"#6e9b82":rose?"#edc7b1":ivory?"#c3a16e":"#d0b795";
+    const base=midnight?"#263b4b":jade?"#124e3d":rose?"#b77f85":ivory?"#eee0c8":"#b79b7a";
+    const secondary=midnight?"#566980":jade?"#d5b66e":rose?"#edc7b1":ivory?"#c3a16e":"#d0b795";
     g.fillStyle=base;g.fillRect(0,0,512,768);
     // Thousands of fine weaving threads create texture instead of a flat plane.
     for(let y=0;y<768;y+=3){
@@ -1000,10 +1000,13 @@ async function createPrayerRoomScene(canvas,config={}){
   if(typeof ResizeObserver!=="undefined"){
     resizeObserver=new ResizeObserver(resize);resizeObserver.observe(canvas.parentElement);
   }
+  const focusTargets={plant_olive:[4.5,1.35,-2.4,4.8],lantern_brass:[2.25,1.25,-3.7,4.2],rug_emerald:[-.45,.05,-1.22,5.9],stand_walnut:[-.33,.78,-1.15,3.8],art_geometry:[-5.21,3.8,-1.4,4.6]};
   const control={
+    focusItem(id){const f=focusTargets[id];if(!f||disposed)return;camera.lowerRadiusLimit=2.8;camera.lowerAlphaLimit=-3.1;camera.upperAlphaLimit=.3;camera.lowerBetaLimit=.48;const target=new B.Vector3(f[0],f[1],f[2]);camera.setTarget(target);camera.alpha=id==="art_geometry"?-0.7:-1.25;camera.beta=id==="rug_emerald"?.65:1.15;camera.radius=f[3];},
     setMood:applyMood,
     setRain,
     resetCamera(){
+      camera.lowerRadiusLimit=10.9;camera.lowerAlphaLimit=-1.9;camera.upperAlphaLimit=-.82;camera.lowerBetaLimit=.96;
       camera.alpha=-1.25;camera.beta=1.23;
       camera.radius=mobile?15.45:14;
       camera.target.copyFrom(new B.Vector3(-.03,1.90,.9));
