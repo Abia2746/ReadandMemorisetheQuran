@@ -29,6 +29,7 @@ _STUDIO_CSS = RECORDING_CSS + (
     + "\n" + (_ROOT / "sanctuary.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "prayer_room.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "hifdh_planner.css").read_text(encoding="utf-8")
+    + "\n" + (_ROOT / "nurani_study.css").read_text(encoding="utf-8")
 )
 # The helper/source files are composed into a single JavaScript module.
 # Prayer-room scene assets load only when the user selects that tab.
