@@ -913,7 +913,7 @@ if home_area == "home":
 
 
 # Dedicated passage selection dashboard, using the existing canonical data and audio catalogue.
-if home_area in ("memorise", "recite"):
+if home_area in ("mushaf", "memorise", "recite"):
     st.markdown("""
 <style>
 .stApp{background:radial-gradient(ellipse at 95% 5%,#8fb8a34d,transparent 30%),radial-gradient(ellipse at 0% 85%,#77b6a345,transparent 35%),linear-gradient(145deg,#06231f,#071e25 55%,#0b3a33)!important}
@@ -975,7 +975,7 @@ if home_area in ("memorise", "recite"):
         st.markdown('<div class="ns-step"><b>04</b> Begin</div>', unsafe_allow_html=True)
         if end-start+1>10:
             st.caption("Choose up to 10 ayahs per practice session.")
-        if st.button("Begin Memorising  →" if home_area=="memorise" else "Prepare your tilawa  →", type="primary", use_container_width=True, disabled=end-start+1>10):
+        if st.button({"mushaf":"Open Mushaf  →","memorise":"Begin Memorising  →","recite":"Prepare your tilawa  →"}[home_area], type="primary", use_container_width=True, disabled=end-start+1>10):
             st.session_state.name = st.session_state.name or "Guest"
             st.session_state.surah = chosen
             st.session_state.ayah = start
@@ -986,7 +986,7 @@ if home_area in ("memorise", "recite"):
             st.session_state.quran_nav_end = end
             st.session_state.quran_nav_reciter = selected_reciter
             st.session_state.am_study_destination = "practice"
-            st.session_state["_am_studio_active_tab"] = "cover"
+            st.session_state["_am_studio_active_tab"] = "read" if home_area == "mushaf" else "cover"
             st.query_params["area"] = "session"
             st.rerun()
     st.markdown('<nav class="ns-nav"><a href="?area=home" target="_self">⌂ Home</a><a href="?area=mushaf" target="_self">Library</a><a href="?area=review" target="_self">Progress</a><a href="?area=profile" target="_self">Profile</a></nav>', unsafe_allow_html=True)
