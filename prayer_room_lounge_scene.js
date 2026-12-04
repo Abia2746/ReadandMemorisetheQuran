@@ -886,12 +886,13 @@ async function createPrayerRoomScene(canvas,config={}){
       const x=4.50,z=-2.4;
       cylinder("Olive tree terracotta planter",.37,.65,x,.29,z,clay,.94,.80);
       tube("Olive tree trunk",[[x,.58,z],[x-.04,1.09,z],[x+.10,1.85,z+.01],[x,2.47,z]],.07,timber);
-      for(let i=0;i<(mobile?23:43);i++){
+      for(let i=0;i<(mobile?85:150);i++){
         const a=i*2.39996,rr=.4+noise(i)*.63;
         const leaf=sphere("Naturally scattered olive foliage",
           x+Math.cos(a)*rr,1.52+noise(i+20)*1.29,z+Math.sin(a)*rr*.65,
-          .28,.10,.13,i%3?leaf1:leaf2,10);
-        leaf.rotation.z=a*.15;
+          .16,.045,.085,i%3?leaf1:leaf2,8);
+        leaf.rotation.z=a*.15;leaf.rotation.y=a;
+        if(i%5===0)tube("Olive branch",[[x,1.25,z],[x+Math.cos(a)*rr*.5,1.65,z+Math.sin(a)*rr*.3],[leaf.position.x,leaf.position.y,leaf.position.z]],.013,timber);
       }
     }
     if(equipped.lamp==="lantern_brass"){
@@ -908,6 +909,7 @@ async function createPrayerRoomScene(canvas,config={}){
           [x+Math.sin(angle)*.13,2.11,z+Math.cos(angle)*.13]
         ],.016,gilding);
       }
+      for(let j=0;j<4;j++){const band=ring("Pierced brass lantern band",.22+j*.035,.024,x,1.22+j*.18,z,gilding);}
       const light=new B.PointLight("Upgraded lantern",new B.Vector3(x,1.7,z),scene);
       light.intensity=.41;light.diffuse=c("#ffd28d");
     }
@@ -989,6 +991,7 @@ async function createPrayerRoomScene(canvas,config={}){
     if(mobile&&now-previousFrame<29)return; // iPad: efficient ~30 fps
     previousFrame=now;
     updateFallingRain(now);
+    if(config.blueHour&&!reduced){practical.intensity=.80+.045*Math.sin(now/700)+.018*Math.sin(now/170);}
     scene.render();
   };
   const resize=()=>{if(!disposed)engine.resize()};
@@ -1003,6 +1006,7 @@ async function createPrayerRoomScene(canvas,config={}){
   const focusTargets={plant_olive:[4.5,1.35,-2.4,4.8],lantern_brass:[2.25,1.25,-3.7,4.2],rug_emerald:[-.45,.05,-1.22,5.9],stand_walnut:[-.33,.78,-1.15,3.8],art_geometry:[-5.21,3.8,-1.4,4.6]};
   const control={
     focusItem(id){const f=focusTargets[id];if(!f||disposed)return;camera.lowerRadiusLimit=2.8;camera.lowerAlphaLimit=-3.1;camera.upperAlphaLimit=.3;camera.lowerBetaLimit=.48;const target=new B.Vector3(f[0],f[1],f[2]);camera.setTarget(target);camera.alpha=id==="art_geometry"?-0.7:-1.25;camera.beta=id==="rug_emerald"?.65:1.15;camera.radius=f[3];},
+    moveView(direction){camera.radius=Math.max(camera.lowerRadiusLimit,Math.min(camera.upperRadiusLimit,camera.radius-direction*.85));},
     setMood:applyMood,
     setRain,
     resetCamera(){
