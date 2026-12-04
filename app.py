@@ -55,12 +55,16 @@ def _load_studio(source_mtime):
 
     # Community Cloud can rerun this entry point while retaining imported
     # modules from the preceding checkout.
-    if getattr(studio_ui, "SOURCE_MTIME", None) != source_mtime:
+    if getattr(studio_ui, "_LOADED_DEPENDENCIES", None) != source_mtime:
         studio_ui = importlib.reload(studio_ui)
+        studio_ui._LOADED_DEPENDENCIES = source_mtime
     return studio_ui.render_studio
 
 
-render_studio = _load_studio(pathlib.Path(__file__).with_name("studio_ui.py").stat().st_mtime_ns)
+_studio_root = pathlib.Path(__file__).resolve().parent
+_studio_dependencies = ("studio_ui.py", "studio.js", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs")
+_studio_revision = tuple((_studio_root / name).stat().st_mtime_ns for name in _studio_dependencies)
+render_studio = _load_studio(_studio_revision)
 
 QURAN_API = "https://api.quran.com/api/v4"
 EVERY_AYAH = "https://everyayah.com/data"
