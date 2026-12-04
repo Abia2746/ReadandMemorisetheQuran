@@ -1494,9 +1494,7 @@ export default function(component) {
   let sdkPromise=null,tilawaSdkReady=null;
   function loadSdk(){
     if(!sdkPromise){
-      sdkPromise=import(
-        "https://esm.sh/@tilawa/core@1.0.0-rc.0/web?bundle&deps=onnxruntime-web@1.30.0"
-      ).then(mod=>{
+      sdkPromise=loadNuraniSpeechSdk().then(mod=>{
         if(typeof mod.createTilawa!=="function"||typeof mod.prepareMicrophone!=="function")
           throw Error("Quran recognition SDK unavailable");
         tilawaSdkReady=mod;
