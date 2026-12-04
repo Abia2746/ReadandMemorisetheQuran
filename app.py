@@ -859,6 +859,71 @@ from supabase_auth import render_account
 def _account_dialog():
     render_account()
 
+
+# Default learning dashboard; query links route into the existing practice engine.
+home_area = st.query_params.get("area", "home")
+if home_area == "home":
+    learner = html_escape.escape(st.session_state.name or "Learner")
+    due = len(st.session_state.get("am_cloud_review_rows") or [])
+    st.markdown("""
+<style>
+.stApp {background:#06231f!important}
+[data-testid="stMainBlockContainer"]{max-width:560px!important;padding:16px 14px 90px!important}
+[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stToolbar"]{display:none!important}
+.am-home{color:#f5ead0;font-family:Georgia,serif;position:relative;isolation:isolate}
+.am-home:before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 95% 5%,#759b7555,transparent 35%),radial-gradient(ellipse at 0% 85%,#a6b67a33,transparent 30%),linear-gradient(145deg,#06231f,#0b3a33)}
+.am-home a{color:inherit;text-decoration:none}
+.am-home .glass{background:linear-gradient(145deg,#ffffff22,#ffffff08 65%,#a8d7b51a);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid #d4af6a99;border-radius:24px;box-shadow:inset 0 1px 3px #fff5d999,inset 0 0 22px #d4e8cc19,0 6px 24px #001c1870;padding:16px}
+.am-home .top,.am-home .greet,.am-home .progressrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.am-home .top{font-size:23px;margin-bottom:20px}.am-home .greet{font:14px system-ui;margin:12px 0}
+.am-home .pill{border:1px solid #d4af6a88;border-radius:99px;padding:7px 12px;background:#ffffff12;font:13px system-ui}
+.am-home .arabic{font:clamp(25px,7vw,39px)/1.9 Amiri,serif;text-align:center;direction:rtl;margin:12px 0;color:#f5ead0}
+.am-home .sub{font:13px system-ui;color:#b8c9b5;text-align:center}
+.am-home .track{height:13px;border:1px solid #d4af6a88;border-radius:99px;margin:12px 0;background:#06231f66;overflow:hidden}
+.am-home .track span{display:block;height:100%;background:linear-gradient(90deg,#b99a5e,#ffe5a0);box-shadow:0 0 12px #ffdc80}
+.am-home .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.am-home .tiles .glass{min-height:120px;font-size:20px}.am-home .tiles small{font:12px system-ui;color:#b8c9b5;display:block}
+.am-home .orb{display:block;font-size:32px;color:#e8c97a;margin-bottom:10px;text-shadow:0 0 14px #ffe5a0}
+.am-home .recite{display:block;text-align:center;border-radius:99px;padding:15px;background:linear-gradient(110deg,#b99a5e,#ffe8a6,#c6a05a);color:#06231f;font:bold 27px Georgia;box-shadow:0 0 22px #e8c97a66,inset 0 0 0 2px #fff0bc99;margin:18px 0}
+.am-home .nav{display:flex;justify-content:space-around;gap:4px;padding:12px 4px;font:11px system-ui;text-align:center}.am-home .nav b{display:block;font-size:21px;color:#d4af6a}
+</style>
+""", unsafe_allow_html=True)
+    st.markdown(f"""
+<div class="am-home">
+<div class="top"><span>۞ Al-Mu’allim <small>المعلم</small></span><a class="pill" href="?area=profile" target="_self">Sign in</a></div>
+<div class="greet"><span>Assalamu alaikum <strong>{learner}</strong></span><span class="pill">✦ Your journey</span></div>
+<section class="glass"><span class="pill">✧ Ayah a Day</span>
+<div class="arabic" lang="ar">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+<div style="text-align:center;color:#d4af6a">──────── ✧ ────────</div>
+<div class="arabic" lang="ar">رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ</div>
+<div class="sub">Surah Al-Baqarah • Ayah 201</div>
+<hr style="border:0;border-top:1px solid #d4af6a44;margin:20px 0">
+<div class="progressrow"><span>Continue Memorising</span><small>Juz 2</small></div>
+<div class="track" role="progressbar" aria-label="Progress not yet calculated"><span style="width:0%"></span></div>
+<div class="progressrow"><small>Resume your passage</small><a class="pill" href="?area=memorise" target="_self">Continue →</a></div></section>
+<div class="tiles"><a class="glass" href="?area=recite" target="_self"><span class="orb">♩</span>Recite and Check<small>AI feedback • Tajweed</small></a><a class="glass" href="?area=review" target="_self"><span class="orb">▤</span>Review<small>Spaced repetition</small></a></div>
+<a class="recite" href="?area=recite" target="_self">♩ Recite</a>
+<nav class="glass nav"><a href="?area=home" target="_self"><b>⌂</b>Home</a><a href="?area=mushaf" target="_self"><b>▤</b>Mushaf</a><a href="?area=memorise" target="_self"><b>◇</b>Memorise</a><a href="?area=recite" target="_self"><b>♩</b>Tilawa</a><a href="?area=profile" target="_self"><b>◎</b>Profile</a></nav></div>
+""", unsafe_allow_html=True)
+    if not st.session_state.name:
+        if st.button("Continue as guest", use_container_width=True):
+            st.session_state.name = "Guest"
+            st.rerun()
+    st.stop()
+
+if home_area in ("mushaf", "memorise", "recite", "review"):
+    if not st.session_state.name:
+        st.session_state.name = "Guest"
+    if st.session_state.get("_am_home_last_area") != home_area:
+        st.session_state["_am_home_last_area"] = home_area
+        st.session_state["am_study_destination"] = "practice"
+        st.session_state["_am_studio_active_tab"] = {"mushaf":"read","memorise":"cover","recite":"cover","review":"review"}[home_area]
+if home_area == "profile":
+    render_account()
+    st.markdown('[Return home](?area=home)')
+    st.stop()
+st.markdown('[⌂ Home](?area=home)')
+
 plan_col, account_col, lounge_col = st.columns(3, gap="small")
 with lounge_col:
     if st.button("Sanctuary Lounge", key="open_sanctuary", use_container_width=True):
