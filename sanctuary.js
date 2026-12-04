@@ -45,7 +45,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   timer.onclick=()=>{if(start!==null)pause();else{start=Date.now();interval=setInterval(tick,500);timer.setAttribute("aria-pressed","true");}};
   const verse=node("div","sl-verse");const ar=node("span","","أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ");ar.lang="ar";ar.dir="rtl";
   verse.append(ar,node("small","","In the remembrance of Allah hearts find rest. · 13:28"));
-  const explore=button("Explore in 3D",()=>open3D(null),"sl-pill");
+  const explore=button("Explore lounge",()=>open3D(null),"sl-pill");
   base.append(timer,verse,explore);room.append(base);
   const panel=node("div","sl-panel");panel.hidden=true;
   let scene=null, generation=0, opener=null;
@@ -59,35 +59,37 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const dismiss=button("Close",()=>close(),"sl-pill");head.append(node("h2","",title),dismiss);panel.append(head);dismiss.focus();
   }
   panel.onkeydown=e=>{if(e.key==="Escape")close();};
-  async function open3D(item){
-    openPanel(item?item.name:"Explore the lounge");
-    const id=generation,canvas=node("canvas","sl-canvas"),status=node("p","sl-status","Opening the 3D room…");
-    canvas.tabIndex=0;canvas.setAttribute("aria-label","Interactive lounge. Drag to orbit and pinch to zoom.");
-    panel.append(canvas,status);
-    try{
-      const config={rug:"rug_emerald",rehal:"stand_walnut",plant:"plant_olive",lamp:"lantern_brass",shelf:"shelf_walnut",art:"art_geometry",...equipped};if(item)config[item.category]=item.id;
-      const view=await createPrayerRoomScene(canvas,{equipped:config,mood:"night",rainLevel:"off",blueHour:true,previewItem:item?.id,onStatus:message=>{if(id===generation)status.textContent=message}});
-      if(id!==generation){view.dispose();return;}scene=view;scene.start();if(item)scene.focusItem?.(item.id);status.textContent=item?"Previewing "+item.name+" · drag to inspect · no coins spent":"Drag to explore · pinch to zoom";
-    }catch(error){if(id!==generation)return;
-      const panorama=node("div","sl-panorama");
-      const picture=node("div","sl-pan-picture");art(picture,10,96,1585,903);panorama.append(picture);
-      canvas.replaceWith(panorama);
-      function look(x,y){picture.style.transform="translate("+x+"%,"+y+"%)";}
-      panorama.onpointerdown=e=>panorama.setPointerCapture(e.pointerId);
-      panorama.onpointermove=e=>{if(!panorama.hasPointerCapture(e.pointerId))return;
-        const r=panorama.getBoundingClientRect();look(6-12*(e.clientX-r.left)/r.width,6-12*(e.clientY-r.top)/r.height);};
-      status.textContent="3D unavailable: "+String(error?.message||error)+". Drag the panoramic artwork to look around.";
-      panel.append(button("Retry 3D",()=>open3D(item),"sl-pill"));}
-  }
-  function itemDetail(item, meaning, y){
-    openPanel(item.name);
-    const figure=node("div","sl-detail-art");
-    const frames={plant_olive:[1830,179,139],lantern_brass:[1880,147,135],rug_emerald:[1850,189,62],stand_walnut:[1825,207,111],art_geometry:[1816,180,100]};
-    const [x,w,h]=frames[item.id];
-    figure.style.aspectRatio=w+"/"+h;
-    art(figure,x,y+5,w,h);
-    panel.append(figure,node("p","sl-detail-caption",meaning+" · "+item.price+" coins"),node("p","sl-status",item.description),button("Inspect in 3D",()=>open3D(item),"sl-pill"));
-    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
+  // Premium artwork inspection stays on the same visual asset as the lounge.
+  // This is a pan/zoom image viewer, not a reconstructed 3D model.
+  function open3D(item){
+    openPanel(item?item.name:"Explore the Blue Hour lounge");
+    const viewport=node("div","sl-premium-view");
+    const picture=node("div","sl-premium-picture");
+    const frames={plant_olive:[1830,192,179,139],lantern_brass:[1880,353,147,135],rug_emerald:[1850,506,189,62],stand_walnut:[1825,659,207,111],art_geometry:[1816,824,180,100]};
+    const frame=item?frames[item.id]:[10,96,1585,903];
+    if(!frame){close();return;}
+    picture.style.aspectRatio=frame[2]+"/"+frame[3];
+    art(picture,...frame);viewport.append(picture);
+    let zoom=1,x=0,y=0;
+    const points=new Map();
+    let pinch=null;
+    const paint=()=>{
+      const limitX=Math.max(0,(picture.offsetWidth*zoom-viewport.clientWidth)/2);
+      const limitY=Math.max(0,(picture.offsetHeight*zoom-viewport.clientHeight)/2);
+      x=Math.max(-limitX,Math.min(limitX,x));y=Math.max(-limitY,Math.min(limitY,y));
+      picture.style.transform="translate("+x+"px,"+y+"px) scale("+zoom+")";
+    };
+    const change=z=>{zoom=Math.min(3,Math.max(1,z));paint()};
+    viewport.onpointerdown=e=>{viewport.setPointerCapture(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2){const [a,b]=points.values();pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom};}};
+    viewport.onpointermove=e=>{const prev=points.get(e.pointerId);if(!prev)return;points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2&&pinch){const [a,b]=points.values();change(pinch.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.distance));}else if(points.size===1){x+=e.clientX-prev.x;y+=e.clientY-prev.y;paint();}};
+    const release=e=>{points.delete(e.pointerId);pinch=null;};
+    viewport.onpointerup=release;viewport.onpointercancel=release;
+    viewport.onwheel=e=>{e.preventDefault();change(zoom*(e.deltaY<0?1.12:.89));};
+    const controls=node("div","sl-inspect-controls");
+    controls.append(button("−",()=>change(zoom-.25),"sl-pill"),button("Reset view",()=>{zoom=1;x=0;y=0;paint()},"sl-pill"),button("+",()=>change(zoom+.25),"sl-pill"));
+    panel.append(viewport,controls,node("p","sl-status",item?"Artwork detail · pinch or zoom to inspect · no coins spent":"Panoramic artwork · zoom and drag to explore"));
+    if(item)panel.append(node("p","sl-detail-caption",item.price+" coins · "+(item.description||"Collection preview")));
+    requestAnimationFrame(paint);
   }
   function journal(){
     openPanel("Reflection journal");
@@ -110,7 +112,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const preview=button("Preview",()=>{open3D(item);if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});},"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
     controls.append(price,preview);card.append(info,controls);collection.append(card);
   }
-  collection.append(button("Customize your room",()=>navigate("customize"),"sl-custom"));
+  collection.append(button("Customize room · classic 3D editor",()=>navigate("customize"),"sl-custom"));
   room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
   return {hide(){pause();close(false);},dispose(){pause();close(false);shell.remove();}};
 }
