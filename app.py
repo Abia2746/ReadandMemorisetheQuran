@@ -780,21 +780,21 @@ APP_STYLE = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;600;700&display=swap');
 .stApp {
-  background: radial-gradient(ellipse at 60% 0%,#453022 0%,#241712 46%,#1d1310 100%) !important;
+  background: radial-gradient(ellipse at 60% 0%,#245D50 0%,#092F2B 46%,#06231F 100%) !important;
   color:#f5e7ce !important;
   font-family:'DM Sans',sans-serif !important;
 }
 [data-testid="stAppViewContainer"] {background:transparent}
 [data-testid="stMainBlockContainer"] {max-width:1370px;padding-top:1.5rem;padding-bottom:3rem}
-[data-testid="stSidebar"] {background:#2d2019 !important;border-right:1px solid #97744540}
+[data-testid="stSidebar"] {background:#103C34 !important;border-right:1px solid #D4AF6A40}
 [data-testid="stSidebar"] * {color:#e9d7b7}
 [data-testid="stHeader"] {background:transparent}
 [data-testid="stToolbar"] {opacity:.85}
 h1,h2,h3,h4 {color:#ebca88 !important; font-family:'Playfair Display',serif !important}
-[data-testid="stExpander"] {background:#30231c!important;border:1px solid #b288523f!important;border-radius:17px!important}
-[data-testid="stAlert"] {background:#3c2b20!important;border:1px solid #b88b4859!important;color:#f4dfba!important;border-radius:13px!important}
+[data-testid="stExpander"] {background:#17463D!important;border:1px solid #b288523f!important;border-radius:17px!important}
+[data-testid="stAlert"] {background:#20554A!important;border:1px solid #b88b4859!important;color:#f4dfba!important;border-radius:13px!important}
 [data-testid="stAlert"] p {color:#f4dfba!important}
-.stButton button[kind="secondary"] {background:#453124!important;color:#ecd5a7!important;border:1px solid #b88b4859!important}
+.stButton button[kind="secondary"] {background:#20554A!important;color:#ecd5a7!important;border:1px solid #b88b4859!important}
 
 [data-testid="stAudioInput"],[data-testid="stTextInput"],[data-testid="stNumberInput"] {color:#f5e7ce!important}
 
@@ -807,30 +807,49 @@ h1,h2,h3,h4 {color:#ebca88 !important; font-family:'Playfair Display',serif !imp
 .stApp [data-baseweb="select"]>div,
 .stApp [data-baseweb="input"]>div,
 .stApp input,.stApp textarea {
- background:#2A1F18!important;border:1px solid #4A3828!important;
+ background:#123B34!important;border:1px solid #D4AF6A70!important;
  color:#F5EBE0!important;border-radius:12px!important;
 }
-.stApp input::placeholder,.stApp textarea::placeholder {color:#C0AB90!important;opacity:1}
+.stApp input::placeholder,.stApp textarea::placeholder {color:#ABC8B9!important;opacity:1}
 .stButton button[kind="primary"],[data-testid="stFormSubmitButton"] button {
-  background:linear-gradient(110deg,#eed293,#c79540)!important;color:#2b1a10!important;
+  background:linear-gradient(110deg,#eed293,#c79540)!important;color:#06231F!important;
   border-color:#ddb775!important;border-radius:999px!important;font-weight:700!important;
 }
 .stButton button {border-radius:999px!important}
-.stMarkdown p,.stCaption {color:#d6c1a1}
+.stMarkdown p,.stCaption {color:#C5DED1}
 .am-python-section {
   padding:20px 24px;border:1px solid #b288523b;border-radius:20px;
-  background:linear-gradient(130deg,#33231b,#281b15);margin-top:22px;
+  background:linear-gradient(130deg,#17463D,#0B302B);margin-top:22px;
 }
 .am-python-section .eyebrow {text-transform:uppercase;letter-spacing:.2em;color:#cba365;font-size:11px;font-weight:700}
 .am-python-section h2 {margin:.2em 0 .4em;font-size:24px}
-.am-onboarding {max-width:600px;margin:10vh auto;text-align:center;padding:40px 20px;border-radius:24px;border:1px solid #b68a514d;background:#302017}
+.am-onboarding {max-width:600px;margin:10vh auto;text-align:center;padding:40px 20px;border-radius:24px;border:1px solid #b68a514d;background:#123B34}
 .am-onboarding .ar {font:42px 'Amiri',serif;color:#e5c17c}
 .am-onboarding h1 {font-size:40px}
-.am-teacher-reply {padding:16px 20px;background:#30231c;border:1px solid #b288523a;border-radius:14px;margin:12px 0;color:#f3debd}
+.am-teacher-reply {padding:16px 20px;background:#17463D;border:1px solid #b288523a;border-radius:14px;margin:12px 0;color:#f3debd}
 @media(max-width:640px) {
   [data-testid="stMainBlockContainer"]{padding:1rem .65rem 2rem}
   .am-python-section{padding:15px 12px}
 }
+
+/* Global outer shell — applies to session, home, account and native widgets. */
+html,body,#root{background:#06231F;color:#F5EAD0}
+.stApp{background:radial-gradient(ellipse at 9% 12%,#9EDFC64D,transparent 28%),radial-gradient(ellipse at 94% 5%,#C3F0D735,transparent 30%),radial-gradient(ellipse at 95% 78%,#70C5A83B,transparent 32%),linear-gradient(145deg,#06231F,#071F25 52%,#0B3A33)!important;background-attachment:fixed!important}
+.stApp [data-testid="stAppViewContainer"],.stApp [data-testid="stMain"]{background:transparent!important}
+.stApp [data-testid="stHeader"]{background:rgba(6,35,31,.65)!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.stApp [data-testid="stSidebar"],[data-testid="stSidebarContent"]{background:linear-gradient(155deg,#20554A,#06231F)!important}
+.stApp :is([data-testid="stExpander"],[data-testid="stForm"],[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stAlert"],.am-python-section,.am-onboarding,.am-teacher-reply){background:radial-gradient(ellipse at 9% 0%,#D1F6DF30,transparent 52%),linear-gradient(145deg,#FFFFFF14,#FFFFFF08 65%,#A4DEC323)!important;border:1px solid #D4AF6A73!important;border-radius:24px!important;box-shadow:inset 0 1px 3px #F7F0DD80,inset 0 -2px 9px #BDE8D444,0 6px 24px #001C1855;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.stApp :is([data-baseweb="select"]>div,[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],[data-testid="stNumberInput"] [data-baseweb="input"]){background:linear-gradient(145deg,#FFFFFF16,#83C4B01C)!important;color:#F5EAD0!important;border-color:#D4AF6A73!important;border-radius:16px!important;box-shadow:inset 0 1px 2px #E4F6DE66,inset 0 -2px 6px #A4DEC333;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.stApp :is([data-baseweb="select"]>div>div,[data-baseweb="input"]>div,[data-baseweb="base-input"]>div,input:not([type=radio]):not([type=checkbox]),textarea){background:transparent!important;color:#F5EAD0!important;border-color:transparent!important}
+.stApp :is([data-testid="stNumberInput"] button,[data-testid="stNumberInputStepUp"],[data-testid="stNumberInputStepDown"],.stButton button[kind="secondary"],[data-testid="stDownloadButton"] button){background:radial-gradient(ellipse at 15% 0%,#D1F6DF55,transparent 60%),linear-gradient(145deg,#FFFFFF1C,#0B3A3344)!important;color:#F5EAD0!important;border:1px solid #D4AF6A88!important;box-shadow:inset 0 1px 3px #F5EAD088,inset 0 -2px 6px #BCE7D344}
+.stApp :is(.stButton button[kind="primary"],[data-testid="stFormSubmitButton"] button){background:linear-gradient(180deg,#F5E0A0,#E8C97A 35%,#C9A227 70%,#A8862E)!important;color:#06231F!important;border:1px solid #F5E0A0!important;box-shadow:inset 0 2px 0 #FFFFFFE6,inset 0 -4px 8px #78500066,0 7px 20px #D4AF6A55}
+.stApp [data-testid="stRadio"] [role="radiogroup"] label>div:first-child,.stApp [data-testid="stCheckbox"] label>span:first-child{border-color:#D4AF6A!important}
+[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"],[role="option"],[data-baseweb="modal"] [role="dialog"]{background:#103D35!important;color:#F5EAD0!important;border-color:#D4AF6A73!important}
+[role="option"]:hover,[role="option"][aria-selected="true"]{background:#286052!important}
+.stApp :is([data-testid="stWidgetLabel"],[data-testid="stWidgetLabel"] p,label){color:#F5EAD0!important}
+.stApp :is([data-testid="stCaptionContainer"],.stCaption){color:#C5DED1!important}
+.stApp a{color:#E8C97A}
+.stApp [data-testid="stSlider"] [role="slider"]{background:linear-gradient(145deg,#F5E0A0,#C9A227)!important;box-shadow:0 0 10px #E8C97A99}
 </style>
 """
 st.markdown(APP_STYLE, unsafe_allow_html=True)
