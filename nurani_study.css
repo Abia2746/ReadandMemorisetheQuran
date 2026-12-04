@@ -21,3 +21,10 @@
 .am-app .am-meaning-quiz,.am-app .am-stage>.am-panel{padding:16px}
 .am-app .am-hifdh-gate{background:#06231fdd!important}
 .am-app .am-mushaf{scrollbar-color:#d4af6a #0b3a33}
+
+/* Light the original Arabic glyphs, not a second display. */
+.am-app .recite-word.recite-audio-current{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+.am-app .recite-word.recite-audio-current .recite-script,.am-app .am-review-audio-word.recite-audio-current,.am-app .am-word.am-active .nurani-read-script{color:#fff3bc!important;text-shadow:0 0 5px #fff3bc,0 0 14px #f4d184aa,0 0 25px #77e7c999!important;background:radial-gradient(ellipse at 50% 50%,#b1ffdf38,#3c938b22 65%,transparent)!important;box-shadow:inset 0 0 12px #a5ffe344,0 0 12px #b1ffdf33;border-radius:12px;outline:1px solid #e8c97a99;outline-offset:3px}
+.am-app .recite-word.recite-audio-current .recite-script [data-rule]{color:inherit!important}
+.am-app .recite-word.recite-audio-current .recite-clue{box-shadow:0 0 9px #f4d18488}
+.am-app .am-review-audio-word{display:inline-block;margin:.1em .12em}
