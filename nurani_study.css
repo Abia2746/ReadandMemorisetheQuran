@@ -37,3 +37,8 @@
 .am-app .recite-word.current,.am-app .recite-word.recite-audio-current{outline:2px solid #F5E0A0!important;outline-offset:3px;background:radial-gradient(ellipse,#c9ffe045,#d4af6a24 70%)!important;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important;border-radius:12px!important}
 .am-app .recite-word.current .recite-script,.am-app .recite-word.recite-audio-current .recite-script{color:#fff3bc!important;text-shadow:0 0 7px #fff3bc,0 0 18px #77e7c999!important}
 .am-app .recite-word.current .recite-script [data-rule]{color:inherit!important}
+
+.am-app .recite-reader.nurani-starting .recite-footer{display:block!important;position:relative!important;order:3;visibility:visible!important}
+.am-app .recite-reader.nurani-starting .recite-status{display:block!important;color:#F5EAD0!important}
+.am-app .nurani-prepare[hidden]{display:none!important}
+.am-app .recite-reader.nurani-live .recite-word.current{outline:2px solid #F5E0A0!important;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important}
