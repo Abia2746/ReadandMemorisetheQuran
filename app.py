@@ -43,8 +43,11 @@ st.set_page_config(
 
 if st.query_params.get("area") == "sanctuary":
     import sanctuary_page
-    if getattr(sanctuary_page, "SOURCE_MTIME", None) != pathlib.Path(sanctuary_page.__file__).stat().st_mtime_ns:
+    _sanctuary_root = pathlib.Path(sanctuary_page.__file__).parent
+    _sanctuary_revision = tuple((_sanctuary_root / name).stat().st_mtime_ns for name in ("sanctuary_page.py", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js"))
+    if getattr(sanctuary_page, "_LOADED_REVISION", None) != _sanctuary_revision:
         importlib.reload(sanctuary_page)
+        sanctuary_page._LOADED_REVISION = _sanctuary_revision
     sanctuary_page.render()
     st.stop()
 
@@ -62,7 +65,7 @@ def _load_studio(source_mtime):
 
 
 _studio_root = pathlib.Path(__file__).resolve().parent
-_studio_dependencies = ("studio_ui.py", "studio.js", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs")
+_studio_dependencies = ("studio_ui.py", "studio.js", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
 _studio_revision = tuple((_studio_root / name).stat().st_mtime_ns for name in _studio_dependencies)
 render_studio = _load_studio(_studio_revision)
 
