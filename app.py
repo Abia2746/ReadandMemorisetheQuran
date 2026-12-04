@@ -948,12 +948,26 @@ body:has(.ns-hero) [role="option"]:hover,body:has(.ns-hero) [role="option"][aria
 .stApp:has(.ns-hero) .stButton button:active,.ns-nav .ns-center:active{scale:.97}
 .stApp:has(.ns-hero) [data-testid="stSelectbox"] svg{color:#E8C97A!important;filter:drop-shadow(0 1px 2px #E8C97A77)}
 .stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"]{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
-.stApp:has(.ns-hero) [data-testid="stRadio"] label{display:flex;flex-direction:column;align-items:center;position:relative;gap:8px;min-width:125px;text-align:center;padding:8px!important}
-.stApp:has(.ns-hero) [data-testid="stRadio"] label>div:first-child{position:absolute!important;right:9px;top:99px;z-index:2;width:25px!important;height:25px!important;border:1px solid #F5E0A0!important;background:linear-gradient(180deg,#F5E0A0,#C9A227)!important;box-shadow:0 0 8px #D4AF6A88}
-.stApp:has(.ns-hero) [data-testid="stRadio"] label:before{content:"♫";display:grid;place-items:center;width:110px;height:110px;border:4px solid transparent;border-radius:50%;background:radial-gradient(circle,#41786b,#0B3A33) padding-box,linear-gradient(145deg,#F5E0A0,#A8862E,#F5E0A0) border-box;box-shadow:inset 0 0 15px #ffffff33,0 0 15px #D4AF6A66;color:#F5E0A0;font:42px Georgia}
-.stApp:has(.ns-hero) [data-testid="stRadio"] label:has(input:checked):after{content:"✓";position:absolute;top:101px;right:11px;z-index:3;color:#0B2E28;font-weight:700;pointer-events:none}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label{display:flex;flex-direction:column;align-items:center;position:relative;gap:8px;min-width:125px;text-align:center;padding:8px!important}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label>div:first-child{position:absolute!important;right:9px;top:99px;z-index:2;width:25px!important;height:25px!important;border:1px solid #F5E0A0!important;background:linear-gradient(180deg,#F5E0A0,#C9A227)!important;box-shadow:0 0 8px #D4AF6A88}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label:before{content:"♫";display:grid;place-items:center;width:110px;height:110px;border:4px solid transparent;border-radius:50%;background:radial-gradient(circle,#41786b,#0B3A33) padding-box,linear-gradient(145deg,#F5E0A0,#A8862E,#F5E0A0) border-box;box-shadow:inset 0 0 15px #ffffff33,0 0 15px #D4AF6A66;color:#F5E0A0;font:42px Georgia}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked):after{content:"✓";position:absolute;top:101px;right:11px;z-index:3;color:#0B2E28;font-weight:700;pointer-events:none}
 .ns-nav{align-items:center;position:relative;margin-top:24px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:inset 0 1px 3px #F5EAD077}
 .ns-nav .ns-center{display:grid;place-items:center;width:64px;height:64px;min-height:64px;padding:0!important;margin-top:-24px;font-size:26px}
+
+.stApp:has(.ns-hero) [data-testid="stAppViewContainer"]{background:radial-gradient(ellipse at 86% 7%,#b8e3c04d,transparent 23%),radial-gradient(ellipse at 0% 40%,#62b69a38,transparent 25%),radial-gradient(ellipse at 100% 80%,#a7d7ac33,transparent 25%),linear-gradient(145deg,#041c20,#06231f 48%,#0b3a33)!important}
+.ns-hero,.ns-preview,.ns-nav{position:relative;isolation:isolate;overflow:visible}
+.ns-preview{background:radial-gradient(ellipse at 15% 0%,#d1ffe055,transparent 45%),linear-gradient(155deg,#7fc7ae26,#06362d66);border:2px solid #e8ce91;box-shadow:inset 0 0 0 3px #d4af6a44,inset 0 0 24px #c4f6df44,0 0 19px #b4eed33b}
+.ns-hero:after,.ns-preview:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E"),radial-gradient(circle at 8% 8%,#fff5cd99,transparent 9%),radial-gradient(circle at 85% 90%,#d6ffe455,transparent 15%);mix-blend-mode:screen;opacity:.65}
+.stApp:has(.ns-hero) .stButton button[kind="primary"]{font-family:Georgia,serif!important;font-size:clamp(22px,4vw,32px)!important;letter-spacing:.015em;background:linear-gradient(175deg,#fff3cb 0%,#F5E0A0 15%,#E8C97A 39%,#C9A227 74%,#A8862E 100%)!important;border:2px solid #fff0be!important;box-shadow:inset 0 0 0 3px #c9a22788,inset 0 3px 4px #ffffffcc,inset 0 -7px 8px #8a702d88,0 5px 0 #A8862E,0 0 24px #D4AF6A99!important}
+.stApp:has(.ns-hero) .stButton button[kind="primary"] p{font:inherit!important;color:#0B2E28!important}
+.ns-reciter-card{border:1px solid #d4af6a88;border-radius:24px;padding:12px;text-align:center;background:radial-gradient(ellipse at 50% 20%,#c2e8d92b,transparent 70%);box-shadow:inset 0 1px 3px #f5ead055}
+.ns-reciter-card img{width:110px;height:110px;object-fit:cover;border-radius:50%;border:5px solid #e8c97a;box-shadow:0 0 0 3px #a8862e,0 0 18px #e8c97a99}
+.ns-reciter-card.selected img{box-shadow:0 0 0 3px #f5e0a0,0 0 24px #e8c97acc}
+.ns-reciter-card small{display:block;color:#f5ead0;margin-top:8px}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label:before,.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label:after{display:none!important}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label>div:first-child{position:static!important;width:18px!important;height:18px!important}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"] label{flex-direction:row;min-width:0}
 </style>
 <div class="ns-top"><span>۞ Al-Mu’allim</span><a href="?area=profile" target="_self">Sign in</a></div>
 <div class="ns-hero"><h2>Memorise with<br><em>intention.</em></h2><p>Choose your path, recite, and grow in reward.</p><div style="position:absolute;right:17px;top:20px;font-size:55px;color:#e5ce99;text-shadow:0 0 22px #d4af6a">۞</div></div>
