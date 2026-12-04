@@ -1,3 +1,23 @@
+
+// Keep ORT external to the SDK bundle: its JS loader and WASM binary must
+// come from the same pinned release. Configure the shared module before
+// creating any recognition sessions.
+let nuraniSdkTask;
+function loadNuraniSpeechSdk(){
+  if(!nuraniSdkTask){
+    nuraniSdkTask=(async()=>{
+      const ort=await import("https://esm.sh/onnxruntime-web@1.30.0?target=es2022");
+      const env=ort.env||ort.default?.env;
+      if(!env?.wasm)throw Error("ONNX WebAssembly runtime unavailable");
+      env.wasm.numThreads=1;
+      env.wasm.proxy=false;
+      env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/";
+      const sdk=await import("https://esm.sh/@tilawa/core@1.0.0-rc.0/web?deps=onnxruntime-web@1.30.0&target=es2022");
+      return sdk;
+    })().catch(error=>{nuraniSdkTask=null;throw error});
+  }
+  return nuraniSdkTask;
+}
 // Values are PCM sample counts at the SDK audio tap's specified rate, 16 kHz.
 export function paceMeter(){
   const taps=[];
@@ -907,7 +927,7 @@ export function mountRecitation(root,data){
     if(sdk)return Promise.resolve(sdk);
     if(sdkTask)return sdkTask;
     loading("Preparing the recorder…");
-    const moduleTask=import("https://esm.sh/@tilawa/core@1.0.0-rc.0/web?bundle&deps=onnxruntime-web@1.30.0");
+    const moduleTask=loadNuraniSpeechSdk();
     sdkTask=awaitRecorderStep(moduleTask,45000,abort.signal,modelHelp).then(module=>{
       if(dead)return;
       sdk=module;loading("Preparing the speech model…");
