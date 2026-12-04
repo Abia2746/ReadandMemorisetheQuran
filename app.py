@@ -933,6 +933,27 @@ if home_area in ("mushaf", "memorise", "recite"):
 .ns-preview .ar{font:27px/1.9 Amiri,serif;color:#f5ead0;text-align:center;direction:rtl}
 .ns-preview small{color:#d4af6a}.ns-top{display:flex;justify-content:space-between;align-items:center;color:#e8d2a3;font:23px Georgia;margin-bottom:12px}.ns-top a,.ns-nav a{color:#f5ead0!important;text-decoration:none!important}
 .ns-nav{display:flex;justify-content:space-around;border:1px solid #d4af6a88;border-radius:99px;background:#ffffff12;padding:12px;font:12px system-ui;margin-top:8px}
+
+/* Selector-only overrides: defeat legacy Streamlit/BaseWeb important rules. */
+.stApp:has(.ns-hero),.stApp:has(.ns-hero) [data-testid="stAppViewContainer"]{background:linear-gradient(145deg,#06231F,#0B3A33)!important}
+.stApp:has(.ns-hero) [data-testid="stTextInput"] [data-baseweb],.stApp:has(.ns-hero) [data-testid="stSelectbox"] [data-baseweb="select"]>div,.stApp:has(.ns-hero) [data-testid="stSelectbox"] [data-baseweb="select"]>div>div,.stApp:has(.ns-hero) [data-baseweb="input"]>div,.stApp:has(.ns-hero) [data-baseweb="base-input"],.stApp:has(.ns-hero) input{background:rgba(255,255,255,.08)!important;color:#F5EAD0!important;border-color:rgba(212,175,106,.45)!important;box-shadow:none!important}
+.stApp:has(.ns-hero) [data-testid="stTextInput"] [data-baseweb="input"],.stApp:has(.ns-hero) [data-testid="stSelectbox"] [data-baseweb="select"]>div{border:1px solid #D4AF6A99!important;border-radius:24px!important;box-shadow:inset 0 1px 3px #f5ead099,inset 0 -2px 6px #b7e4d44d!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+body:has(.ns-hero) [data-baseweb="popover"],body:has(.ns-hero) [data-baseweb="popover"] ul,body:has(.ns-hero) [role="listbox"],body:has(.ns-hero) [role="option"]{background:#0B3A33!important;color:#F5EAD0!important}
+body:has(.ns-hero) [role="option"]:hover,body:has(.ns-hero) [role="option"][aria-selected="true"]{background:#286052!important}
+.stApp:has(.ns-hero) [data-testid="stVerticalBlockBorderWrapper"],.stApp:has(.ns-hero) [data-testid="stVerticalBlockBorderWrapper"]>div{border-radius:24px!important;border-color:rgba(212,175,106,.45)!important;background:rgba(255,255,255,.08)!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:inset 0 1px 3px #f5ead066,inset 0 -1px 9px #b9e8d322!important}
+.stApp:has(.ns-hero) [data-testid="stSlider"] [data-baseweb="slider"]>div>div{background:#ffffff18!important;border:1px solid #D4AF6A66;border-radius:999px;box-shadow:inset 0 1px 4px #F5EAD055}
+.stApp:has(.ns-hero) [data-testid="stSlider"] [role="slider"]{width:34px!important;height:34px!important;border:1px solid #F5E0A0!important;border-radius:7px!important;background:conic-gradient(from 45deg,#F5E0A0,#C9A227,#F5E0A0,#A8862E,#F5E0A0)!important;rotate:45deg;box-shadow:inset 0 2px 3px #ffffffcc,0 0 14px #E8C97A99!important}
+.stApp:has(.ns-hero) [data-testid="stSlider"] [role="slider"]>*{rotate:-45deg}
+.stApp:has(.ns-hero) .stButton button[kind="primary"],.ns-nav .ns-center{background:linear-gradient(180deg,#F5E0A0 0%,#E8C97A 35%,#C9A227 70%,#A8862E 100%)!important;box-shadow:inset 0 2px 0 #ffffffe6,inset 0 -4px 8px #78600066,0 12px 30px #D4AF6A80!important;border:1px solid #F5E0A0!important;border-radius:999px!important;color:#0B2E28!important;font-weight:700!important;padding:18px!important;min-height:60px;transition:scale .15s}
+.stApp:has(.ns-hero) .stButton button:active,.ns-nav .ns-center:active{scale:.97}
+.stApp:has(.ns-hero) [data-testid="stSelectbox"] svg{color:#E8C97A!important;filter:drop-shadow(0 1px 2px #E8C97A77)}
+.stApp:has(.ns-hero) [data-testid="stRadio"] [role="radiogroup"]{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+.stApp:has(.ns-hero) [data-testid="stRadio"] label{display:flex;flex-direction:column;align-items:center;position:relative;gap:8px;min-width:125px;text-align:center;padding:8px!important}
+.stApp:has(.ns-hero) [data-testid="stRadio"] label>div:first-child{position:absolute!important;right:9px;top:99px;z-index:2;width:25px!important;height:25px!important;border:1px solid #F5E0A0!important;background:linear-gradient(180deg,#F5E0A0,#C9A227)!important;box-shadow:0 0 8px #D4AF6A88}
+.stApp:has(.ns-hero) [data-testid="stRadio"] label:before{content:"♫";display:grid;place-items:center;width:110px;height:110px;border:4px solid transparent;border-radius:50%;background:radial-gradient(circle,#41786b,#0B3A33) padding-box,linear-gradient(145deg,#F5E0A0,#A8862E,#F5E0A0) border-box;box-shadow:inset 0 0 15px #ffffff33,0 0 15px #D4AF6A66;color:#F5E0A0;font:42px Georgia}
+.stApp:has(.ns-hero) [data-testid="stRadio"] label:has(input:checked):after{content:"✓";position:absolute;top:101px;right:11px;z-index:3;color:#0B2E28;font-weight:700;pointer-events:none}
+.ns-nav{align-items:center;position:relative;margin-top:24px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:inset 0 1px 3px #F5EAD077}
+.ns-nav .ns-center{display:grid;place-items:center;width:64px;height:64px;min-height:64px;padding:0!important;margin-top:-24px;font-size:26px}
 </style>
 <div class="ns-top"><span>۞ Al-Mu’allim</span><a href="?area=profile" target="_self">Sign in</a></div>
 <div class="ns-hero"><h2>Memorise with<br><em>intention.</em></h2><p>Choose your path, recite, and grow in reward.</p><div style="position:absolute;right:17px;top:20px;font-size:55px;color:#e5ce99;text-shadow:0 0 22px #d4af6a">۞</div></div>
@@ -975,7 +996,7 @@ if home_area in ("mushaf", "memorise", "recite"):
         st.markdown('<div class="ns-step"><b>04</b> Begin</div>', unsafe_allow_html=True)
         if end-start+1>10:
             st.caption("Choose up to 10 ayahs per practice session.")
-        if st.button({"mushaf":"Open Mushaf  →","memorise":"Begin Memorising  →","recite":"Prepare your tilawa  →"}[home_area], type="primary", use_container_width=True, disabled=end-start+1>10):
+        if st.button({"mushaf":"📖 Open Mushaf  →","memorise":"Begin Memorising  →","recite":"Prepare your tilawa  →"}[home_area], type="primary", use_container_width=True, disabled=end-start+1>10):
             st.session_state.name = st.session_state.name or "Guest"
             st.session_state.surah = chosen
             st.session_state.ayah = start
@@ -989,7 +1010,7 @@ if home_area in ("mushaf", "memorise", "recite"):
             st.session_state["_am_studio_active_tab"] = "read" if home_area == "mushaf" else "cover"
             st.query_params["area"] = "session"
             st.rerun()
-    st.markdown('<nav class="ns-nav"><a href="?area=home" target="_self">⌂ Home</a><a href="?area=mushaf" target="_self">Library</a><a href="?area=review" target="_self">Progress</a><a href="?area=profile" target="_self">Profile</a></nav>', unsafe_allow_html=True)
+    st.markdown('<nav class="ns-nav"><a href="?area=home" target="_self">⌂ Home</a><a href="?area=mushaf" target="_self">Library</a><a class="ns-center" href="?area=mushaf" target="_self" aria-label="Mushaf">▤</a><a href="?area=review" target="_self">Progress</a><a href="?area=profile" target="_self">Profile</a></nav>', unsafe_allow_html=True)
     st.stop()
 
 if home_area in ("mushaf", "memorise", "recite", "review"):
