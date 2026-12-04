@@ -32,3 +32,8 @@
 /* Visible playback cue even when memorisation masks the Arabic. */
 .am-app .recite-word.recite-audio-current{background:radial-gradient(ellipse,#c9ffe045,#d4af6a24 70%)!important;outline:2px solid #F5E0A0!important;outline-offset:3px;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important;border-radius:12px!important}
 .am-app .recite-word.recite-audio-current :is(.recite-blank,.recite-clue){color:#06231f!important;background:#F5E0A0!important;box-shadow:0 0 12px #E8C97A!important}
+
+/* Identical visible position cue for microphone and recorded reciter. */
+.am-app .recite-word.current,.am-app .recite-word.recite-audio-current{outline:2px solid #F5E0A0!important;outline-offset:3px;background:radial-gradient(ellipse,#c9ffe045,#d4af6a24 70%)!important;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important;border-radius:12px!important}
+.am-app .recite-word.current .recite-script,.am-app .recite-word.recite-audio-current .recite-script{color:#fff3bc!important;text-shadow:0 0 7px #fff3bc,0 0 18px #77e7c999!important}
+.am-app .recite-word.current .recite-script [data-rule]{color:inherit!important}
