@@ -1014,7 +1014,11 @@ export default function(component) {
     }
     // Do not pretend alignment is precise when source-matched timings are absent.\n    // Avoid repainting every Arabic word 60 times per second on iPad.
     const displayKey=currentTab+":"+ayah+":"+index+":"+(smartHasRepeat?"repeat":"timed")+":"+Boolean(segments);
-    if(displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused)===lastPlaybackUiKey && playbackTimingWarning===playbackReason && (index<0||audio.paused||recitation.hidden||recitation.querySelector(".recite-audio-current")))return;
+    const expectedWord=words[index];
+    const expectedPos=expectedWord?words.slice(0,index+1).filter(w=>Number(w.ayah)===Number(expectedWord.ayah)).length:0;
+    const expectedKey=expectedWord?meta.s+":"+expectedWord.ayah+":"+expectedPos:null;
+    const painted=recitation.querySelector(".recite-audio-current");
+    if(displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused)===lastPlaybackUiKey && playbackTimingWarning===playbackReason && (index<0||audio.paused||recitation.hidden||painted?.dataset.audioKey===expectedKey))return;
     lastPlaybackUiKey=displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused);
     // Critical: never colour an entire ayah as though every word is active.
     // Only show audio-following while playback is actually active in Listen.
@@ -1056,12 +1060,18 @@ export default function(component) {
     stopPlaybackFollow();
     if(!live){
       playbackFrame=requestAnimationFrame(playbackFollowFrame);
-      if(repeatAwareEnabled||!timingForCurrentRecording().segments)void requestAudioAwareFollowing(playingIndex);
+      if(repeatAwareEnabled)void requestAudioAwareFollowing(playingIndex);
     }
   }
-  audio.onloadedmetadata=showPlaybackPosition;
-  audio.onseeked=showPlaybackPosition;
+  const repaintPlayback=()=>{lastPlaybackUiKey="";showPlaybackPosition();};
+  audio.onloadedmetadata=repaintPlayback;
+  audio.onseeked=repaintPlayback;
   audio.ontimeupdate=showPlaybackPosition;
+  audio.onplaying=()=>{if(!audio.paused){repaintPlayback();if(playbackFrame===null)playbackFrame=requestAnimationFrame(playbackFollowFrame);}};
+  const readerRedrawObserver=new MutationObserver(()=>{if(!audio.paused&&!audio.ended)repaintPlayback();});
+  readerRedrawObserver.observe(recitation,{childList:true,subtree:true});
+  const resumeVisiblePlayback=()=>{if(!document.hidden&&!audio.paused&&!audio.ended){repaintPlayback();if(playbackFrame===null)playbackFrame=requestAnimationFrame(playbackFollowFrame);}};
+  document.addEventListener("visibilitychange",resumeVisiblePlayback);
   audio.onplay=async()=>{
     playNow.textContent="Ⅱ Pause reciter";
     stopVowelPlayback();
@@ -1085,7 +1095,7 @@ export default function(component) {
       audio.src=playlist[playingIndex];
       analyseRepeatBtn.textContent=smartAudioTracks.has(playingIndex)
         ?"✓ Audio analysis ready":"✧ Analyse repeats";
-      if(repeatAwareEnabled||!timingForCurrentRecording().segments)void requestAudioAwareFollowing(playingIndex);
+      if(repeatAwareEnabled)void requestAudioAwareFollowing(playingIndex);
       audio.play().catch(()=>{playCaption.textContent="Tap Play to continue to the next ayah."});
     }else{
       playingIndex=0;
@@ -1879,6 +1889,7 @@ export default function(component) {
     Promise.resolve().then(()=>{if(!live&&!starting)void micButton.onclick()});
   }
   return ()=>{
+    readerRedrawObserver.disconnect();document.removeEventListener("visibilitychange",resumeVisiblePlayback);
     disposeRecitation?.();
     clearTimeout(revealTimer);
     prayerRoom.dispose();
