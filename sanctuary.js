@@ -45,7 +45,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   timer.onclick=()=>{if(start!==null)pause();else{start=Date.now();interval=setInterval(tick,500);timer.setAttribute("aria-pressed","true");}};
   const verse=node("div","sl-verse");const ar=node("span","","أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ");ar.lang="ar";ar.dir="rtl";
   verse.append(ar,node("small","","In the remembrance of Allah hearts find rest. · 13:28"));
-  const explore=button("Explore in 3D",()=>open3D(null),"sl-pill");
+  const explore=button("Explore lounge",()=>open3D(null),"sl-pill");
   base.append(timer,verse,explore);room.append(base);
   const panel=node("div","sl-panel");panel.hidden=true;
   let scene=null, generation=0, opener=null;
@@ -59,35 +59,45 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const dismiss=button("Close",()=>close(),"sl-pill");head.append(node("h2","",title),dismiss);panel.append(head);dismiss.focus();
   }
   panel.onkeydown=e=>{if(e.key==="Escape")close();};
-  let rain="steady";
-  async function open3D(item){
-    openPanel(item?item.name:"Explore the Blue Hour lounge");
-    const id=generation;
-    const canvas=node("canvas","sl-canvas sl-live-room");
-    canvas.tabIndex=0;canvas.setAttribute("aria-label","Interactive 3D sanctuary. Drag to look around and pinch to zoom.");
-    const status=node("p","sl-status","Building the interactive sanctuary…");
-    const controls=node("div","sl-inspect-controls");
-    const weather=node("select","sl-weather");weather.setAttribute("aria-label","Rain intensity");
-    for(const [value,label] of [["off","Clear sky"],["drizzle","Gentle rain"],["steady","Steady rain"],["storm","Heavy rain"]]){const opt=node("option","",label);opt.value=value;weather.append(opt);}
-    weather.value=rain;weather.onchange=()=>{rain=weather.value;scene?.setRain(rain);};
-    controls.append(button("Walk forward",()=>scene?.moveView?.(1),"sl-pill"),button("Step back",()=>scene?.moveView?.(-1),"sl-pill"),button("Room view",()=>scene?.resetCamera(),"sl-pill"),weather);
-    const edit=node("div","sl-inspect-controls");
-    const selection=node("select","sl-weather");selection.setAttribute("aria-label","Object to move");
-    for(const [key] of gallery){const entry=items.find(i=>i.id===key);if(entry){const option=node("option","",entry.name);option.value=key;selection.append(option)}}
-    if(item)selection.value=item.id;
-    selection.onchange=()=>scene?.focusItem(selection.value);
-    edit.append(selection,button("Inspect",()=>scene?.focusItem(selection.value),"sl-pill"),button("←",()=>scene?.moveItem(-.2,0),"sl-pill"),button("→",()=>scene?.moveItem(.2,0),"sl-pill"),button("↑",()=>scene?.moveItem(0,.2),"sl-pill"),button("↓",()=>scene?.moveItem(0,-.2),"sl-pill"),button("Rotate",()=>scene?.rotateItem(Math.PI/12),"sl-pill"),button("Reset object",()=>scene?.resetItem(),"sl-pill"));
-    panel.append(canvas,controls,edit,status);
-    try{
-      const decor={rug:"rug_emerald",rehal:"stand_walnut",plant:"plant_olive",lamp:"lantern_brass",shelf:"shelf_walnut",art:"art_geometry",...equipped};
-      if(item)decor[item.category]=item.id;
-      const view=await createPrayerRoomScene(canvas,{equipped:decor,mood:"night",rainLevel:rain,blueHour:true,previewItem:item?.id||selection.value,onSelect:key=>{selection.value=key},onStatus:message=>{if(id===generation)status.textContent=message}});
-      if(id!==generation){view.dispose();return;}
-      scene=view;scene.start();if(item)scene.focusItem(item.id);
-      status.textContent=item?"Live 3D preview · no coins spent · drag or pinch to inspect":"Live 3D · drag to look around · pinch to zoom";
-    }catch(error){if(id!==generation)return;status.textContent="3D could not start: "+String(error?.message||error);controls.append(button("Retry",()=>open3D(item),"sl-pill"));}
-    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
+  // Animate the original artwork in place. No alternate room or WebGL overlay.
+  const original=room.querySelector(".sl-art");
+  const stage=node("div","sl-original-stage");room.prepend(stage);stage.append(original);
+  const rainLayer=node("canvas","sl-original-rain");stage.append(rainLayer);
+  const shimmer=node("div","sl-water-shimmer");stage.append(shimmer);
+  const lanternGlow=node("div","sl-lantern-glow");stage.append(lanternGlow);
+  let rain="steady",frame=0,last=0,zoom=1,panX=0,panY=0,selected=null;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const hotspots={plant_olive:[83,55],lantern_brass:[94,85],rug_emerald:[55,85],stand_walnut:[55,86],art_geometry:[20,28]};
+  const marker=node("div","sl-object-marker");marker.hidden=true;stage.append(marker);
+  function paintView(){stage.style.transform="translate("+panX+"%,"+panY+"%) scale("+zoom+")";}
+  const controls=node("div","sl-original-controls");controls.hidden=true;
+  const weather=node("select","sl-weather");weather.setAttribute("aria-label","Rain intensity");
+  for(const [key,label] of [["off","Clear sky"],["drizzle","Gentle rain"],["steady","Steady rain"],["storm","Heavy rain"]]){const o=node("option","",label);o.value=key;weather.append(o)}
+  weather.value=rain;weather.onchange=()=>{rain=weather.value;rainLayer.hidden=rain==="off";};
+  const description=node("span","sl-original-caption","Explore your original sanctuary");
+  function resetView(){zoom=1;panX=panY=0;marker.hidden=true;selected=null;paintView();description.textContent="Explore your original sanctuary";}
+  controls.append(description,weather,button("−",()=>{zoom=Math.max(1,zoom-.2);paintView()},"sl-pill"),button("+",()=>{zoom=Math.min(1.8,zoom+.2);paintView()},"sl-pill"),button("Reset",resetView,"sl-pill"),button("Done",()=>{resetView();controls.hidden=true;},"sl-pill"));
+  room.append(controls);
+  function open3D(item){
+    close(false);controls.hidden=false;
+    if(item){selected=item.id;const pos=hotspots[selected];if(pos){marker.hidden=false;marker.style.left=pos[0]+"%";marker.style.top=pos[1]+"%";marker.textContent=item.name;zoom=1.28;panX=(50-pos[0])*.28;panY=(50-pos[1])*.28;paintView();}description.textContent=item.name+" · original artwork preview";}
+    else resetView();
   }
+  let drag=null;
+  stage.onpointerdown=e=>{if(controls.hidden)return;drag={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId)};
+  stage.onpointermove=e=>{if(!drag)return;panX=Math.max(-20,Math.min(20,panX+(e.clientX-drag.x)/Math.max(1,room.clientWidth)*100));panY=Math.max(-15,Math.min(15,panY+(e.clientY-drag.y)/Math.max(1,room.clientHeight)*100));drag={x:e.clientX,y:e.clientY};paintView()};
+  stage.onpointerup=stage.onpointercancel=()=>{drag=null};
+  function animate(now){
+    if(!shell.isConnected)return;
+    frame=requestAnimationFrame(animate);
+    if(document.hidden||reduced||now-last<33)return;last=now;
+    const w=rainLayer.clientWidth,h=rainLayer.clientHeight;if(!w||!h||rain==="off")return;
+    if(rainLayer.width!==w||rainLayer.height!==h){rainLayer.width=w;rainLayer.height=h}
+    const g=rainLayer.getContext("2d");g.clearRect(0,0,w,h);
+    const count={drizzle:35,steady:85,storm:160}[rain]||0;
+    for(let i=0;i<count;i++){const x=((i*73.71)%w),y=(i*41.7+now*(.12+(i%7)*.025))%h;g.strokeStyle="rgba(190,222,247,"+(.12+(i%5)*.045)+")";g.lineWidth=.6+(i%3)*.3;g.beginPath();g.moveTo(x,y);g.lineTo(x-3,y+8+(i%7)*3);g.stroke()}
+  }
+  requestAnimationFrame(()=>{frame=requestAnimationFrame(animate)});
   function journal(){
     openPanel("Reflection journal");
     const key="muallim:sanctuary:journal:"+profile;
@@ -111,5 +121,5 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   }
   collection.append(button("Customize your room",()=>open3D(null),"sl-custom"));
   room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
-  return {hide(){pause();close(false);},dispose(){pause();close(false);shell.remove();}};
+  return {hide(){pause();close(false);},dispose(){cancelAnimationFrame(frame);pause();close(false);shell.remove();}};
 }
