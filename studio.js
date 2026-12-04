@@ -741,7 +741,7 @@ export default function(component) {
     const integrated=typeof mountRecitation==="function";
     const memorising=integrated && (tab==="cover"||tab==="read");
     app.classList.toggle("nurani-mode",memorising);
-    sharedAudio.hidden=tab==="room";followStrip.hidden=tab==="cover";
+    sharedAudio.hidden=tab==="room";followStrip.hidden=false;
     recitation.hidden=!memorising;
     if(!memorising && disposeRecitation){disposeRecitation();disposeRecitation=null;recitation.replaceChildren()}
     if(memorising && !disposeRecitation){
@@ -1020,7 +1020,7 @@ export default function(component) {
     // Reader/Memorise words must not change merely because metadata loaded.
     const followAudio=currentTab!=="room"&&!audio.paused&&!audio.ended;
     followNodes.forEach((el,i)=>el.classList.toggle("am-follow-active",followAudio&&index>=0&&i===index));
-    recitation.querySelectorAll(".recite-word[data-ordinal]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&currentTab==="read"&&Number(el.dataset.ordinal)===index+1));
+    recitation.querySelectorAll(".recite-word[data-ordinal]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&(currentTab==="read"||currentTab==="cover")&&Number(el.dataset.ordinal)===index+1));
     wordNodes.forEach((el,i)=>{
       el.classList.toggle("am-active",followAudio&&index>=0&&i===index);
       el.classList.remove("am-ayah-playing","am-confirmed");
