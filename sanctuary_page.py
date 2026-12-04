@@ -8,6 +8,7 @@ import streamlit as st
 import prayer_room
 
 SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
+# Blue Hour geometry replacement revision 3
 
 _ROOT = Path(__file__).parent
 _SCRIPT = (_ROOT / "prayer_room_lounge_scene.js").read_text() + "\n" + (_ROOT / "sanctuary.js").read_text()
