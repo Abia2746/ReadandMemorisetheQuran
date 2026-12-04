@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 import json
 import re
+import unicodedata
 
 _ROOT = Path(__file__).resolve().parent
 _RECITER_TIMINGS = {
@@ -36,6 +37,8 @@ def matched_word_segments(
     reciter_folder: str,
     expected_word_count: int,
     start_index: int = 0,
+    verse_text: str = "",
+    displayed_words: list | None = None,
 ) -> list:
     """Return only valid word segments from the same EveryAyah recording.
 
@@ -57,8 +60,22 @@ def matched_word_segments(
         rows, _ = json.JSONDecoder().raw_decode(packed, field.end())
     except ValueError:
         return []
-    if not isinstance(rows, list) or len(rows) != expected_word_count:
+    if not isinstance(rows, list):
         return []
+    # The upstream generator splits the Uthmani verse on whitespace.
+    # Standalone waqf signs are not spoken words and Quran.com's word
+    # list excludes them. Only remap if the complete lexical sequence agrees.
+    if len(rows) != expected_word_count:
+        def lexical(text):
+            return "".join(c for c in unicodedata.normalize("NFKC", text)
+                           if unicodedata.category(c).startswith("L") and c != "\u0640")
+        tokens = verse_text.split()
+        positions = [i for i, token in enumerate(tokens) if lexical(token)]
+        if (len(tokens) != len(rows) or len(positions) != expected_word_count
+                or not displayed_words or len(displayed_words) != expected_word_count
+                or [lexical(tokens[i]) for i in positions] != [lexical(w) for w in displayed_words]):
+            return []
+        rows = [rows[i] for i in positions]
     result = []
     previous_start = -1
     for i, row in enumerate(rows):
