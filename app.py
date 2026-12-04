@@ -165,7 +165,7 @@ def award_xp(name, xp=10):
 
 @st.cache_data(ttl=3600, max_entries=256, show_spinner=False)
 def fetch_verse_material(surah, ayah, language="en", translation_id=None):
-    params={"words":"true","word_fields":"text_uthmani","language":language}
+    params={"words":"true","word_fields":"text_uthmani","fields":"text_uthmani","language":language}
     if translation_id:
         params["translations"]=int(translation_id)
     response = requests.get(
