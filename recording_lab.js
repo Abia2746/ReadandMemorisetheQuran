@@ -512,7 +512,7 @@ export function mountRecitation(root,data){
   const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});canvas.scrollTop=0;}else{controls.append(blindLabel,start);}};
   back.onclick=()=>{if(typeof data.onBack==="function")data.onBack();else if(immersive)void leaveView();};
   topBack.onclick=()=>{if(opening||closing||mic)return;if(!preparation.hidden)setPreparation(false);else back.onclick();};
-  recite.onclick=()=>{if(!mic&&!opening&&!closing)setPreparation(true);};
+  recite.onclick=()=>{if(!mic&&!opening&&!closing){data.onRecordingStart?.();setPreparation(true);}};
   settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute("aria-expanded",String(!settingsPanel.hidden));};
   const cancelPrep=add("button","‹",preparation);cancelPrep.setAttribute("aria-label","Back to Mushaf");cancelPrep.className="nurani-cancel";cancelPrep.onclick=()=>{if(!opening)setPreparation(false);};
   const reviewRecording=add("button","Review recording",navigation);reviewRecording.className="recite-open-review";reviewRecording.hidden=true;
@@ -647,7 +647,8 @@ export function mountRecitation(root,data){
   const busy=add("progress","",footer);busy.hidden=true;busy.setAttribute("aria-label","Preparing recorder");
   const micHelp="Open this app directly in Safari, allow Microphone in Website Settings, then tap to retry.";
   const modelHelp="The speech model did not load. Check your connection and tap to retry.";
-  function loading(message){status.textContent=message;busy.hidden=false}
+  const prepStatus=add("p","Ready to prepare your recitation.",preparation);prepStatus.className="recite-prep-status";prepStatus.setAttribute("role","status");
+  function loading(message){status.textContent=message;prepStatus.textContent=message;busy.hidden=false}
 
   const reviewPane=add("section","",reading);reviewPane.className="recite-review";reviewPane.hidden=true;
   reviewPane.setAttribute("aria-label","Recording review");
@@ -901,19 +902,22 @@ export function mountRecitation(root,data){
     }).finally(()=>{engineTask=null});
     return engineTask;
   }
+  let sdkTask=null;
   function prepare(){
-    start.disabled=true;
+    if(sdk)return Promise.resolve(sdk);
+    if(sdkTask)return sdkTask;
     loading("Preparing the recorder…");
     const moduleTask=import("https://esm.sh/@tilawa/core@1.0.0-rc.0/web?bundle&deps=onnxruntime-web@1.30.0");
-    return awaitRecorderStep(moduleTask,45000,abort.signal,modelHelp).then(module=>{
+    sdkTask=awaitRecorderStep(moduleTask,45000,abort.signal,modelHelp).then(module=>{
       if(dead)return;
       sdk=module;loading("Preparing the speech model…");
-      void warmModel().catch(()=>{});
-    }).catch(()=>{if(!dead)status.textContent="The recorder could not load. Check your connection and tap to retry."})
-      .finally(()=>{if(!dead){if(!sdk)busy.hidden=true;start.disabled=false}});
+      void warmModel().catch(()=>{});return sdk;
+    }).catch(error=>{if(!dead){status.textContent="The recorder could not load. Check your connection and tap to retry.";prepStatus.textContent=status.textContent;}throw error;})
+      .finally(()=>{sdkTask=null;if(!dead&&!sdk)busy.hidden=true;});
+    return sdkTask;
 
   }
-  void prepare();
+  void prepare().catch(()=>{});
   refresh();
   let wake,captureInput,interrupted=false;
   let samples,count=0,score=null;
@@ -1000,9 +1004,10 @@ export function mountRecitation(root,data){
   stop.onclick=()=>void finish();
   start.onclick=async()=>{
     if(opening||closing||dead)return;
-    opening=true;start.disabled=true;data.onRecordingStart?.();
+    opening=true;start.disabled=true;
     try{
-      if(!sdk){await prepare();return}
+      data.onRecordingStart?.();
+      if(!sdk){await prepare();prepStatus.textContent="Recorder ready. Tap Bismillah, I recite again to allow microphone access.";return}
       if(voiceEnabled.checked)unlockPraise();
       // iPad requires AudioContext.resume and getUserMedia in the tap itself.
       loading("1 of 2 · Requesting microphone. Allow access when prompted.");
@@ -1153,7 +1158,7 @@ export function mountRecitation(root,data){
         else if(error?.message===modelHelp||error?.message?.endsWith(micHelp))status.textContent=error.message;
         else status.textContent="Recording could not start. Check microphone access and your connection, then retry.";
       }}
-    finally{busy.hidden=true;opening=false;start.disabled=dead||!!mic||closing;if(dead && !closing)await engine?.dispose();}
+    finally{busy.hidden=true;opening=false;start.disabled=dead||!!mic||closing;if(!dead&&!mic&&prepStatus.textContent.indexOf("Recorder ready.")!==0)prepStatus.textContent=status.textContent;if(dead && !closing)await engine?.dispose();}
   };
   const hidden=()=>{if(document.hidden && mic){interrupted=true;void finish()}};
   document.addEventListener("visibilitychange",hidden);
