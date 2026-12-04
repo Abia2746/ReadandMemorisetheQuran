@@ -736,19 +736,22 @@ export default function(component) {
   const recitation=CE("section","timing-lab");
   stage.appendChild(recitation);recitation.hidden=true;
   let disposeRecitation;
+  let mountedReaderTab=null;
   function selectTab(tab){
     const integrated=typeof mountRecitation==="function";
     const memorising=integrated && (tab==="cover"||tab==="read");
     app.classList.toggle("nurani-mode",memorising);
     sharedAudio.hidden=tab==="room";lastPlaybackUiKey="";
     recitation.hidden=!memorising;
-    if(!memorising && disposeRecitation){disposeRecitation();disposeRecitation=null;recitation.replaceChildren()}
+    if(disposeRecitation&&(!memorising||mountedReaderTab!==tab)){stage.prepend(sharedAudio);disposeRecitation();disposeRecitation=null;mountedReaderTab=null;recitation.replaceChildren()}
     if(memorising && !disposeRecitation){
       if(live)void stopLive();
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
         countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("listen"),
         passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
+      mountedReaderTab=tab;
+      const toolbar=recitation.querySelector(".recite-toolbar");if(toolbar)toolbar.after(sharedAudio);
     }
     if(live && (tab==="journey"||tab==="listen"||tab==="room"||tab==="quiz"||tab==="review"))void stopLive();
     if(tab==="room" && !audio.paused)audio.pause();
@@ -1011,8 +1014,7 @@ export default function(component) {
     }
     // Do not pretend alignment is precise when source-matched timings are absent.\n    // Avoid repainting every Arabic word 60 times per second on iPad.
     const displayKey=currentTab+":"+ayah+":"+index+":"+(smartHasRepeat?"repeat":"timed")+":"+Boolean(segments);
-    if(displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused)===lastPlaybackUiKey
-       && playbackTimingWarning===playbackReason)return;
+    if(displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused)===lastPlaybackUiKey && playbackTimingWarning===playbackReason && (index<0||audio.paused||recitation.hidden||recitation.querySelector(".recite-audio-current")))return;
     lastPlaybackUiKey=displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused);
     // Critical: never colour an entire ayah as though every word is active.
     // Only show audio-following while playback is actually active in Listen.
@@ -1032,8 +1034,7 @@ export default function(component) {
         behavior:"auto",block:"nearest",inline:"nearest"
       });
     }
-    playCaption.textContent="Playing "+String(D.reciter||"reciter")+" · "+
-      meta.s+":"+ayah+" · "+playbackReason;
+    playCaption.textContent=(audio.paused?"Ready · ":"Playing ")+String(D.reciter||"reciter")+" · "+meta.s+":"+ayah+" · "+playbackReason+(index>=0?" · "+(words[index]?.ar||""):"");
     playbackTimingWarning=playbackReason;
   }
   function stopPlaybackFollow(){
