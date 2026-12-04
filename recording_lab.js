@@ -509,7 +509,7 @@ export function mountRecitation(root,data){
   const reward=add("p","",preparation);reward.className="nurani-reward";const rewardCount=add("strong","",reward);const rewardCopy=add("span"," estimated hasanat for this reading",reward);reward.title="Illustrative letter-count estimate, not a guaranteed reward.";
   const settingsPanel=add("div","",footer);settingsPanel.className="nurani-settings";settingsPanel.hidden=true;
   controls.hidden=true;
-  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});canvas.scrollTop=0;}else{controls.append(blindLabel,start);}};
+  const setPreparation=show=>{preparation.hidden=!show;reader.classList.toggle("nurani-preparing",show);navigation.hidden=show;start.hidden=!show; if(show){start.disabled=!!(opening||closing||mic||dead);settingsPanel.hidden=true;preparation.append(blindLabel,reward,start);start.focus({preventScroll:true});canvas.scrollTop=0;}else{controls.append(blindLabel,start);}};
   back.onclick=()=>{if(typeof data.onBack==="function")data.onBack();else if(immersive)void leaveView();};
   topBack.onclick=()=>{if(opening||closing||mic)return;if(!preparation.hidden)setPreparation(false);else back.onclick();};
   recite.onclick=()=>{if(!mic&&!opening&&!closing){data.onRecordingStart?.();setPreparation(true);}};
@@ -634,7 +634,7 @@ export function mountRecitation(root,data){
   }
   const readyCue="Start when you’re ready. I’ll follow your place and show Tajweed cues as you recite.";
   say("ready",readyCue);
-  stop.hidden=true;start.disabled=true;
+  stop.hidden=true;start.disabled=false;
   stop.disabled=true;
   start.hidden=true;
   const status=add("p","Audio stays in this browser. Tap Stop recording when you finish.",footer);
