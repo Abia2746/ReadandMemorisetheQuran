@@ -187,6 +187,10 @@ export default function(component) {
   readerPanel.appendChild(status);
   const detail=CE("div","am-detail");detail.hidden=true;readerPanel.appendChild(detail);
   const audioPanel=CE("div","am-audio");
+  const sharedAudio=CE("section","am-shared-audio");stage.prepend(sharedAudio);
+  const followStrip=CE("div","am-follow-strip");followStrip.dir="rtl";followStrip.lang="ar";
+  const followNodes=words.map((w,i)=>{const n=CE("span","am-follow-word");append(n,CE("span","",w.ar),CE("small","",w.english||w.en||""));n.dataset.index=i;followStrip.appendChild(n);return n});
+  const playNow=btn("▶ Play reciter","am-button am-primary");
   audioPanel.appendChild(CE("small","", "LISTEN TO THE RECITER · "+String(D.reciter||"")));
   const audio=CE("audio");
   audio.controls=true;audio.preload="none";
@@ -210,7 +214,8 @@ export default function(component) {
   repeatHelp.hidden=repeatControls.hidden;
   audioPanel.appendChild(repeatControls);
   audioPanel.appendChild(repeatHelp);
-  readerPanel.appendChild(audioPanel);
+  append(sharedAudio,playNow,audioPanel,followStrip);
+  playNow.onclick=()=>{if(audio.paused){if(playlist.length)audio.play().catch(()=>{playCaption.textContent="Playback unavailable. Try again."})}else audio.pause()};
   const micPanel=CE("div","am-panel");
   micPanel.style.marginTop="14px";
   const micTop=CE("div","am-section-top");
@@ -312,7 +317,7 @@ export default function(component) {
   footer.appendChild(document.createTextNode(" · Recitation tracking is practice guidance, not a certified Tajweed assessment."));
   app.appendChild(footer);
 
-  let currentTab=["read","cover","room","listen","journey","review"].includes(D.resumeTab)
+  let currentTab=["read","cover","room","listen","journey","review","quiz"].includes(D.resumeTab)
     ?D.resumeTab:(D.mode==="blind"?"cover":"read");
   let showHints=false,showTajweed=false;
   let acousticCursor=-1;
@@ -736,6 +741,7 @@ export default function(component) {
     const integrated=typeof mountRecitation==="function";
     const memorising=integrated && (tab==="cover"||tab==="read");
     app.classList.toggle("nurani-mode",memorising);
+    sharedAudio.hidden=tab==="room";followStrip.hidden=tab==="cover";
     recitation.hidden=!memorising;
     if(!memorising && disposeRecitation){disposeRecitation();disposeRecitation=null;recitation.replaceChildren()}
     if(memorising && !disposeRecitation){
@@ -746,7 +752,8 @@ export default function(component) {
         passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
     }
     if(live && (tab==="journey"||tab==="listen"||tab==="room"||tab==="quiz"||tab==="review"))void stopLive();
-    if((tab==="room"||tab==="quiz"||tab==="review") && !audio.paused)audio.pause();
+    if(tab==="room" && !audio.paused)audio.pause();
+    if(tab==="cover"&&!audio.paused)audio.pause();
     currentTab=tab;
     if(!integrated && tab==="cover"&&engineSelect.value==="local")warmMemorisationModel();
     showHints=false;detail.hidden=true;
@@ -783,7 +790,7 @@ export default function(component) {
     toggleColour.hidden=tab==="cover";
     resetBtn.hidden=tab==="listen";
     recordHint.hidden=tab==="listen";
-    audioPanel.hidden=tab==="cover";
+    audioPanel.hidden=false;
     readerPanel.style.borderColor=tab==="cover"?"#d9aa5960":"";
     renderWords();
     if(tab==="listen"){
@@ -959,6 +966,7 @@ export default function(component) {
     const ayah=selectCurrentAyah();
     const segments=audioTimings.get(ayah)||[];
     const expected=words.filter(w=>Number(w.ayah)===ayah).length;
+    if(segments.some((seg,i)=>Number(words[seg.word]?.ayah)!==ayah||(i>0&&seg.start<segments[i-1].end))||new Set(segments.map(seg=>seg.word)).size!==expected)return {segments:null,reason:"Word timing failed alignment validation"};
     if(!segments.length || segments.length!==expected){
       return {segments:null,reason:"No source-matched word timing for this ayah"};
     }
@@ -1003,23 +1011,24 @@ export default function(component) {
       }
     }
     // Do not pretend alignment is precise when source-matched timings are absent.\n    // Avoid repainting every Arabic word 60 times per second on iPad.
-    const displayKey=ayah+":"+index+":"+(smartHasRepeat?"repeat":"timed")+
-      ":"+Boolean(segments);
+    const displayKey=currentTab+":"+ayah+":"+index+":"+(smartHasRepeat?"repeat":"timed")+":"+Boolean(segments);
     if(displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused)===lastPlaybackUiKey
        && playbackTimingWarning===playbackReason)return;
-    lastPlaybackUiKey=displayKey+":"+((currentTab==="read"||currentTab==="listen")&&!audio.paused);
+    lastPlaybackUiKey=displayKey+":"+((currentTab==="read"||currentTab==="listen"||currentTab==="cover")&&!audio.paused);
     // Critical: never colour an entire ayah as though every word is active.
     // Only show audio-following while playback is actually active in Listen.
     // Reader/Memorise words must not change merely because metadata loaded.
-    const followAudio=(currentTab==="read"||currentTab==="listen"||currentTab==="cover")
-      &&!audio.paused&&!audio.ended;
+    const followAudio=currentTab!=="room"&&!audio.paused&&!audio.ended;
+    followNodes.forEach((el,i)=>el.classList.toggle("am-follow-active",followAudio&&index>=0&&i===index));
+    recitation.querySelectorAll(".recite-word[data-ordinal]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&currentTab==="read"&&Number(el.dataset.ordinal)===index+1));
     wordNodes.forEach((el,i)=>{
       el.classList.toggle("am-active",followAudio&&index>=0&&i===index);
       el.classList.remove("am-ayah-playing","am-confirmed");
     });
     if(index!==currentAudioIdx && followAudio){
       currentAudioIdx=index;
-      if(index>=0)wordNodes[index]?.scrollIntoView({
+      if(index>=0&&!followStrip.hidden){const target=followNodes[index];if(target){const bounds=followStrip.getBoundingClientRect(),box=target.getBoundingClientRect();if(box.left<bounds.left||box.right>bounds.right)followStrip.scrollLeft+=box.left-bounds.left-(bounds.width-box.width)/2}}
+      if(index>=0&&!layout.hidden)wordNodes[index]?.scrollIntoView({
         behavior:"auto",block:"nearest",inline:"nearest"
       });
     }
@@ -1053,11 +1062,13 @@ export default function(component) {
   audio.onseeked=showPlaybackPosition;
   audio.ontimeupdate=showPlaybackPosition;
   audio.onplay=async()=>{
+    playNow.textContent="Ⅱ Pause reciter";
     stopVowelPlayback();
     if(live)await stopLive();
     if(!audio.paused)startPlaybackFollow();
   };
   audio.onpause=()=>{
+    playNow.textContent="▶ Play reciter";followNodes.forEach(el=>el.classList.remove("am-follow-active"));recitation.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));
     stopPlaybackFollow();
     if(currentTab==="listen"||currentTab==="read"||currentTab==="cover"){
       wordNodes.forEach(el=>el.classList.remove("am-active","am-ayah-playing"));
