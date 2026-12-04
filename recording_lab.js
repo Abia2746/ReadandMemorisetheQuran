@@ -1000,7 +1000,7 @@ export function mountRecitation(root,data){
   stop.onclick=()=>void finish();
   start.onclick=async()=>{
     if(opening||closing||dead)return;
-    opening=true;start.disabled=true;
+    opening=true;start.disabled=true;data.onRecordingStart?.();
     try{
       if(!sdk){await prepare();return}
       if(voiceEnabled.checked)unlockPraise();
