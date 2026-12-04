@@ -848,7 +848,7 @@ export function mountRecitation(root,data){
     }
     for(const [key,node] of wordNodes){
       const state=result.words.get(key);
-      if(node.dataset.result!==state){node.dataset.result=state||"";node.style.backgroundColor=state==="matched"?"#20553a":state==="flagged"?"#692c38":"";node.style.color=state==="matched"?"#b5f4c8":state==="flagged"?"#ffc0c6":"";}
+      if(node.dataset.result!==state){node.dataset.result=state||"";node.style.backgroundColor=finished&&state==="matched"?"#20553a":finished&&state==="flagged"?"#692c38":"";node.style.color=finished&&state==="matched"?"#b5f4c8":finished&&state==="flagged"?"#ffc0c6":"";}
       if(blind.checked && state==="matched" && !revealedWords.has(key)){
         revealedWords.add(key);updateMemoryWord(key,node);
       }
@@ -894,10 +894,10 @@ export function mountRecitation(root,data){
       }),90000,abort.signal,modelHelp,lateEngine=>lateEngine.dispose());
       if(dead){await ready.dispose();throw Error(modelHelp)}
       engine=ready;
-      if(!opening){busy.hidden=true;status.textContent="Ready to recite. Audio stays on this device."}
+      if(!opening){busy.hidden=true;status.textContent="Ready to recite. Audio stays on this device.";prepStatus.textContent=status.textContent;}
       return engine;
     })().catch(error=>{
-      if(!dead && !opening){busy.hidden=true;status.textContent="Speech model paused. Tap Start reciting to retry."}
+      if(!dead && !opening){busy.hidden=true;status.textContent="Speech model paused. Tap Start reciting to retry.";prepStatus.textContent=status.textContent;}
       throw error;
     }).finally(()=>{engineTask=null});
     return engineTask;
@@ -1005,9 +1005,12 @@ export function mountRecitation(root,data){
   start.onclick=async()=>{
     if(opening||closing||dead)return;
     opening=true;start.disabled=true;
+    setPreparation(false);navigation.hidden=true;controls.hidden=false;start.hidden=true;stop.hidden=true;
+    reader.classList.add("nurani-starting");
+    loading("Preparing live microphone recognition…");
     try{
       data.onRecordingStart?.();
-      if(!sdk){await prepare();prepStatus.textContent="Recorder ready. Tap Bismillah, I recite again to allow microphone access.";return}
+      if(!sdk){await prepare();status.textContent="Recorder ready. Tap Recite, then Bismillah again to grant microphone access.";return}
       if(voiceEnabled.checked)unlockPraise();
       // iPad requires AudioContext.resume and getUserMedia in the tap itself.
       loading("1 of 2 · Requesting microphone. Allow access when prompted.");
@@ -1144,7 +1147,7 @@ export function mountRecitation(root,data){
         else if(coach.dataset.state==="quiet" && quietSince===null){if(heard)guide();else say("listening","I’m listening.");}
         if(now-lastAudio<500)praiseInPause();
       },450);
-      setPreparation(false);reader.classList.add("nurani-live");navigation.hidden=true;controls.hidden=false;start.hidden=true;stop.hidden=false;progress.hidden=false;
+      setPreparation(false);reader.classList.remove("nurani-starting");reader.classList.add("nurani-live");navigation.hidden=true;controls.hidden=false;start.hidden=true;stop.hidden=false;progress.hidden=false;
       paintScore(score.snapshot());
       teacherMotion?.react("guide");
       if(!heard)say("listening","Begin reciting when you’re ready. I’m listening for the first clear word.");
@@ -1158,7 +1161,7 @@ export function mountRecitation(root,data){
         else if(error?.message===modelHelp||error?.message?.endsWith(micHelp))status.textContent=error.message;
         else status.textContent="Recording could not start. Check microphone access and your connection, then retry.";
       }}
-    finally{busy.hidden=true;opening=false;start.disabled=dead||!!mic||closing;if(!dead&&!mic&&prepStatus.textContent.indexOf("Recorder ready.")!==0)prepStatus.textContent=status.textContent;if(dead && !closing)await engine?.dispose();}
+    finally{busy.hidden=true;opening=false;reader.classList.remove("nurani-starting");start.disabled=dead||!!mic||closing;if(!dead&&!mic){navigation.hidden=false;controls.hidden=true;start.hidden=true;prepStatus.textContent=status.textContent;}if(dead && !closing)await engine?.dispose();}
   };
   const hidden=()=>{if(document.hidden && mic){interrupted=true;void finish()}};
   document.addEventListener("visibilitychange",hidden);
