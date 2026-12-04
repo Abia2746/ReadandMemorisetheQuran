@@ -45,7 +45,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   timer.onclick=()=>{if(start!==null)pause();else{start=Date.now();interval=setInterval(tick,500);timer.setAttribute("aria-pressed","true");}};
   const verse=node("div","sl-verse");const ar=node("span","","أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ");ar.lang="ar";ar.dir="rtl";
   verse.append(ar,node("small","","In the remembrance of Allah hearts find rest. · 13:28"));
-  const explore=button("Explore lounge",()=>open3D(null),"sl-pill");
+  const explore=button("Explore in 3D",()=>open3D(null),"sl-pill");
   base.append(timer,verse,explore);room.append(base);
   const panel=node("div","sl-panel");panel.hidden=true;
   let scene=null, generation=0, opener=null;
@@ -59,37 +59,29 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const dismiss=button("Close",()=>close(),"sl-pill");head.append(node("h2","",title),dismiss);panel.append(head);dismiss.focus();
   }
   panel.onkeydown=e=>{if(e.key==="Escape")close();};
-  // Premium artwork inspection stays on the same visual asset as the lounge.
-  // This is a pan/zoom image viewer, not a reconstructed 3D model.
-  function open3D(item){
+  let rain="steady";
+  async function open3D(item){
     openPanel(item?item.name:"Explore the Blue Hour lounge");
-    const viewport=node("div","sl-premium-view");
-    const picture=node("div","sl-premium-picture");
-    const frames={plant_olive:[1830,192,179,139],lantern_brass:[1880,353,147,135],rug_emerald:[1850,506,189,62],stand_walnut:[1825,659,207,111],art_geometry:[1816,824,180,100]};
-    const frame=item?frames[item.id]:[10,96,1585,903];
-    if(!frame){close();return;}
-    picture.style.aspectRatio=frame[2]+"/"+frame[3];
-    art(picture,...frame);viewport.append(picture);
-    let zoom=1,x=0,y=0;
-    const points=new Map();
-    let pinch=null;
-    const paint=()=>{
-      const limitX=Math.max(0,(picture.offsetWidth*zoom-viewport.clientWidth)/2);
-      const limitY=Math.max(0,(picture.offsetHeight*zoom-viewport.clientHeight)/2);
-      x=Math.max(-limitX,Math.min(limitX,x));y=Math.max(-limitY,Math.min(limitY,y));
-      picture.style.transform="translate("+x+"px,"+y+"px) scale("+zoom+")";
-    };
-    const change=z=>{zoom=Math.min(3,Math.max(1,z));paint()};
-    viewport.onpointerdown=e=>{viewport.setPointerCapture(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2){const [a,b]=points.values();pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom};}};
-    viewport.onpointermove=e=>{const prev=points.get(e.pointerId);if(!prev)return;points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2&&pinch){const [a,b]=points.values();change(pinch.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.distance));}else if(points.size===1){x+=e.clientX-prev.x;y+=e.clientY-prev.y;paint();}};
-    const release=e=>{points.delete(e.pointerId);pinch=null;};
-    viewport.onpointerup=release;viewport.onpointercancel=release;
-    viewport.onwheel=e=>{e.preventDefault();change(zoom*(e.deltaY<0?1.12:.89));};
+    const id=generation;
+    const canvas=node("canvas","sl-canvas sl-live-room");
+    canvas.tabIndex=0;canvas.setAttribute("aria-label","Interactive 3D sanctuary. Drag to look around and pinch to zoom.");
+    const status=node("p","sl-status","Building the interactive sanctuary…");
     const controls=node("div","sl-inspect-controls");
-    controls.append(button("−",()=>change(zoom-.25),"sl-pill"),button("Reset view",()=>{zoom=1;x=0;y=0;paint()},"sl-pill"),button("+",()=>change(zoom+.25),"sl-pill"));
-    panel.append(viewport,controls,node("p","sl-status",item?"Artwork detail · pinch or zoom to inspect · no coins spent":"Panoramic artwork · zoom and drag to explore"));
-    if(item)panel.append(node("p","sl-detail-caption",item.price+" coins · "+(item.description||"Collection preview")));
-    requestAnimationFrame(paint);
+    const weather=node("select","sl-weather");weather.setAttribute("aria-label","Rain intensity");
+    for(const [value,label] of [["off","Clear sky"],["light","Gentle rain"],["steady","Steady rain"],["heavy","Heavy rain"]]){const opt=node("option","",label);opt.value=value;weather.append(opt);}
+    weather.value=rain;weather.onchange=()=>{rain=weather.value;scene?.setRain(rain);};
+    controls.append(button("Walk forward",()=>scene?.moveView?.(1),"sl-pill"),button("Step back",()=>scene?.moveView?.(-1),"sl-pill"),button("Room view",()=>scene?.resetCamera(),"sl-pill"),weather);
+    if(item)controls.append(button("Inspect object",()=>scene?.focusItem(item.id),"sl-pill"));
+    panel.append(canvas,controls,status);
+    try{
+      const decor={rug:"rug_emerald",rehal:"stand_walnut",plant:"plant_olive",lamp:"lantern_brass",shelf:"shelf_walnut",art:"art_geometry",...equipped};
+      if(item)decor[item.category]=item.id;
+      const view=await createPrayerRoomScene(canvas,{equipped:decor,mood:"night",rainLevel:rain,blueHour:true,previewItem:item?.id,onStatus:message=>{if(id===generation)status.textContent=message}});
+      if(id!==generation){view.dispose();return;}
+      scene=view;scene.start();if(item)scene.focusItem(item.id);
+      status.textContent=item?"Live 3D preview · no coins spent · drag or pinch to inspect":"Live 3D · drag to look around · pinch to zoom";
+    }catch(error){if(id!==generation)return;status.textContent="3D could not start: "+String(error?.message||error);controls.append(button("Retry",()=>open3D(item),"sl-pill"));}
+    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
   }
   function journal(){
     openPanel("Reflection journal");
