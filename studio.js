@@ -750,7 +750,7 @@ export default function(component) {
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
         countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("listen"),
-        passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar});
+        passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar,onRecordingStart:()=>{audio.pause();stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));}});
       mountedReaderTab=tab;
       const toolbar=recitation.querySelector(".recite-toolbar");if(toolbar)toolbar.after(sharedAudio);
     }
