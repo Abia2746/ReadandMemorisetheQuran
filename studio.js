@@ -113,7 +113,7 @@ export default function(component) {
       card.appendChild(reveal);
       reveal.onclick=()=>{
         reveal.hidden=true;
-        const arabic=CE("p","am-ar-title",words.filter(w=>Number(w.ayah)===ayah).map(w=>w.ar).join(" "));
+        const arabic=CE("p","am-ar-title");words.forEach((w,i)=>{if(Number(w.ayah)===ayah){const token=CE("span","am-review-audio-word",w.ar);token.dataset.audioWord=String(i);arabic.append(token,document.createTextNode(" "));}});
         arabic.dir="rtl";arabic.lang="ar";
         const meaning=verseTranslations[ayah];
         append(card,arabic,CE("p","",meaning || "A verse translation is unavailable for this passage."));
@@ -188,8 +188,7 @@ export default function(component) {
   const detail=CE("div","am-detail");detail.hidden=true;readerPanel.appendChild(detail);
   const audioPanel=CE("div","am-audio");
   const sharedAudio=CE("section","am-shared-audio");stage.prepend(sharedAudio);
-  const followStrip=CE("div","am-follow-strip");followStrip.dir="rtl";followStrip.lang="ar";
-  const followNodes=words.map((w,i)=>{const n=CE("span","am-follow-word");append(n,CE("span","",w.ar),CE("small","",w.english||w.en||""));n.dataset.index=i;followStrip.appendChild(n);return n});
+
   const playNow=btn("▶ Play reciter","am-button am-primary");
   audioPanel.appendChild(CE("small","", "LISTEN TO THE RECITER · "+String(D.reciter||"")));
   const audio=CE("audio");
@@ -214,7 +213,7 @@ export default function(component) {
   repeatHelp.hidden=repeatControls.hidden;
   audioPanel.appendChild(repeatControls);
   audioPanel.appendChild(repeatHelp);
-  append(sharedAudio,playNow,audioPanel,followStrip);
+  append(sharedAudio,playNow,audioPanel);
   playNow.onclick=()=>{if(audio.paused){if(playlist.length)audio.play().catch(()=>{playCaption.textContent="Playback unavailable. Try again."})}else audio.pause()};
   const micPanel=CE("div","am-panel");
   micPanel.style.marginTop="14px";
@@ -741,7 +740,7 @@ export default function(component) {
     const integrated=typeof mountRecitation==="function";
     const memorising=integrated && (tab==="cover"||tab==="read");
     app.classList.toggle("nurani-mode",memorising);
-    sharedAudio.hidden=tab==="room";followStrip.hidden=false;
+    sharedAudio.hidden=tab==="room";lastPlaybackUiKey="";
     recitation.hidden=!memorising;
     if(!memorising && disposeRecitation){disposeRecitation();disposeRecitation=null;recitation.replaceChildren()}
     if(memorising && !disposeRecitation){
@@ -966,7 +965,7 @@ export default function(component) {
     const ayah=selectCurrentAyah();
     const segments=audioTimings.get(ayah)||[];
     const expected=words.filter(w=>Number(w.ayah)===ayah).length;
-    if(segments.some((seg,i)=>Number(words[seg.word]?.ayah)!==ayah||(i>0&&seg.start<segments[i-1].end))||new Set(segments.map(seg=>seg.word)).size!==expected)return {segments:null,reason:"Word timing failed alignment validation"};
+    if(segments.some((seg,i)=>Number(words[seg.word]?.ayah)!==ayah||(i>0&&seg.start<segments[i-1].start))||new Set(segments.map(seg=>seg.word)).size!==expected)return {segments:null,reason:"Word timing failed alignment validation"};
     if(!segments.length || segments.length!==expected){
       return {segments:null,reason:"No source-matched word timing for this ayah"};
     }
@@ -983,7 +982,7 @@ export default function(component) {
     return {segments,reason:"Source-matched automated word timing (approximate)"};
   }
   function showPlaybackPosition(){
-    if(live)return;
+    if(live||recitation.querySelector(".nurani-live"))return;
     const ayah=selectCurrentAyah();
     const {segments,reason}=timingForCurrentRecording();
     const smart=repeatAwareEnabled?smartAudioTracks.get(playingIndex):null;
@@ -1007,7 +1006,7 @@ export default function(component) {
       const now=Math.max(0,Number(audio.currentTime)||0)*1000;
       // Keep a word highlighted during pauses *only inside the same ayah*.
       for(let i=0;i<segments.length;i++){
-        if(now>=segments[i].start && now<segments[i].end){index=segments[i].word;break;}
+        if(now>=segments[i].start && now<segments[i].end){index=segments[i].word;}
       }
     }
     // Do not pretend alignment is precise when source-matched timings are absent.\n    // Avoid repainting every Arabic word 60 times per second on iPad.
@@ -1019,15 +1018,16 @@ export default function(component) {
     // Only show audio-following while playback is actually active in Listen.
     // Reader/Memorise words must not change merely because metadata loaded.
     const followAudio=currentTab!=="room"&&!audio.paused&&!audio.ended;
-    followNodes.forEach((el,i)=>el.classList.toggle("am-follow-active",followAudio&&index>=0&&i===index));
-    recitation.querySelectorAll(".recite-word[data-ordinal]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&(currentTab==="read"||currentTab==="cover")&&Number(el.dataset.ordinal)===index+1));
+    const targetWord=words[index];const pos=targetWord?words.slice(0,index+1).filter(w=>Number(w.ayah)===Number(targetWord.ayah)).length:0;
+    recitation.querySelectorAll(".recite-word[data-audio-key]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&Boolean(targetWord)&&el.dataset.audioKey===meta.s+":"+targetWord.ayah+":"+pos));
+    verseRecallPanel.querySelectorAll("[data-audio-word]").forEach(el=>el.classList.toggle("recite-audio-current",followAudio&&Number(el.dataset.audioWord)===index));
     wordNodes.forEach((el,i)=>{
       el.classList.toggle("am-active",followAudio&&index>=0&&i===index);
       el.classList.remove("am-ayah-playing","am-confirmed");
     });
     if(index!==currentAudioIdx && followAudio){
       currentAudioIdx=index;
-      if(index>=0&&!followStrip.hidden){const target=followNodes[index];if(target){const bounds=followStrip.getBoundingClientRect(),box=target.getBoundingClientRect();if(box.left<bounds.left||box.right>bounds.right)followStrip.scrollLeft+=box.left-bounds.left-(bounds.width-box.width)/2}}
+      const actual=recitation.querySelector(".recite-audio-current");if(actual&&!recitation.hidden){const canvas=actual.closest(".recite-canvas");if(canvas){const v=canvas.getBoundingClientRect(),w=actual.getBoundingClientRect();if(w.bottom>v.bottom||w.top<v.top)canvas.scrollTop+=w.top-v.top-canvas.clientHeight*.25}}
       if(index>=0&&!layout.hidden)wordNodes[index]?.scrollIntoView({
         behavior:"auto",block:"nearest",inline:"nearest"
       });
@@ -1068,7 +1068,7 @@ export default function(component) {
     if(!audio.paused)startPlaybackFollow();
   };
   audio.onpause=()=>{
-    playNow.textContent="▶ Play reciter";followNodes.forEach(el=>el.classList.remove("am-follow-active"));recitation.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));
+    playNow.textContent="▶ Play reciter";stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));
     stopPlaybackFollow();
     if(currentTab==="listen"||currentTab==="read"||currentTab==="cover"){
       wordNodes.forEach(el=>el.classList.remove("am-active","am-ayah-playing"));
