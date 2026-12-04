@@ -212,7 +212,7 @@ def fetch_verse_material(surah, ayah, language="en", translation_id=None):
         translation = re.sub(r"<[^>]*>", "", translation).strip()
     elif translation_id:
         translation = translated_verses(surah, ayah, ayah, translation_id).get(ayah, "")
-    return output, translation
+    return output, translation, verse.get("text_uthmani", "")
 
 
 def fetch_words(surah, ayah, language="en"):
@@ -249,7 +249,7 @@ def fetch_passage(surah, start_ayah, end_ayah, reciter_folder, language="en", tr
         return fetch_verse_material(surah, ayah, language, translation_id)
     with ThreadPoolExecutor(max_workers=4) as pool:
         materials = list(pool.map(load_ayah, ayahs))
-    for current_ayah, (verse_words, translation) in zip(ayahs, materials):
+    for current_ayah, (verse_words, translation, verse_text) in zip(ayahs, materials):
         if translation:
             translations[current_ayah]=translation
         start_index = len(passage_words)
@@ -259,6 +259,8 @@ def fetch_passage(surah, start_ayah, end_ayah, reciter_folder, language="en", tr
                 surah, current_ayah, reciter_folder,
                 expected_word_count=len(verse_words),
                 start_index=start_index,
+                verse_text=verse_text,
+                displayed_words=[w["ar"] for w in verse_words],
             )
         )
         for word in verse_words:
