@@ -228,66 +228,72 @@ def save_review_progress(surah_number, ayah_numbers):
 
 APP_REDIRECT_URL = "https://readandmemorisethequran-9uvtv8lpn9ozytdqtk6ceh.streamlit.app/"
 
-@st.cache_data(ttl=30, show_spinner=False)
-def _google_enabled(url, key):
-    """Check the public provider status without accessing any private credentials."""
+@st.cache_data(ttl=15, show_spinner=False)
+def _social_providers(url, key):
+    """Public provider status only. Never expose OAuth secrets."""
     try:
         response = requests.get(url + "/auth/v1/settings",
                                 headers={"apikey": key}, timeout=5)
         if response.status_code == 200:
-            return response.json().get("external", {}).get("google") is True
+            external = response.json().get("external", {})
+            return {p: external.get(p) is True for p in ("google", "apple", "azure")}
     except (requests.RequestException, ValueError, AttributeError):
         pass
-    return False
+    return {}
 
-GOOGLE_SIGNIN_JS = r"""
+SOCIAL_LAUNCH_JS = r"""
 export default function({parentElement, data}) {
-  const button = parentElement.querySelector("#am-google-signin");
-  const message = parentElement.querySelector("#am-google-message");
-  if (!button || !message) return;
-  button.disabled = !data.enabled;
-  message.textContent = data.enabled ? "" : "Google sign-in is being activated. Email and guest access remain available.";
-  button.onclick = async () => {
-    if (!data.enabled) return;
-    button.disabled = true;
-    message.textContent = "Connecting securely to Google…";
+  const message = parentElement.querySelector("#am-social-status");
+  if (!message || !data?.provider) return;
+  if (message.dataset.launched === "true") return;
+  message.dataset.launched = "true";
+  (async () => {
     try {
       const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
       const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
       const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
       const url = new URL(data.authorize);
-      url.searchParams.set("provider", "google");
+      url.searchParams.set("provider", data.provider);
       url.searchParams.set("redirect_to", data.redirect);
       url.searchParams.set("code_challenge", challenge);
       url.searchParams.set("code_challenge_method", "s256");
-      url.searchParams.set("prompt", "select_account");
+      if (data.provider === "google" || data.provider === "azure") url.searchParams.set("prompt", "select_account");
+      if (data.provider === "azure") url.searchParams.set("scopes", "email");
       sessionStorage.setItem("al-muallim.google-pkce.v1", verifier);
       window.location.assign(url.href);
     } catch {
-      message.textContent = "Google sign-in could not start. Please try again in this browser.";
-      button.disabled = false;
+      message.textContent = "Could not open the sign-in page. Please tap your provider again or use guest access.";
     }
-  };
+  })();
 }
 """
 
-GOOGLE_SIGNIN_HTML = """
-<div style="padding:4px 0 8px;text-align:center">
-<button id="am-google-signin" type="button" disabled style="width:100%;min-height:54px;border:1px solid #D4AF6A;border-radius:13px;background:#F7F0DD;color:#0B2E25;font:600 16px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer">
-<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.7-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.2 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3C9.1 39.5 16 44 24 44z"/><path fill="#FBBC05" d="M12.6 27.6c-.4-1.2-.6-2.4-.6-3.6s.2-2.5.6-3.6v-5.3H5.8C4.5 17.8 4 20.8 4 24s.5 6.2 1.8 8.9z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4 16 4 9.1 8.9 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12z"/></svg>
-Continue with Google</button>
-<p id="am-google-message" role="status" aria-live="polite" style="font:12px system-ui;color:#BAA98A;margin:8px 0"></p></div>
-"""
-
-def render_google_signin():
+def render_social_signin():
     url, key = _settings()
-    component = st.components.v2.component("am_google_signin_pkce_v1",
-        html=GOOGLE_SIGNIN_HTML, js=GOOGLE_SIGNIN_JS)
-    component(key="am_google_primary", data={
-        "enabled": _google_enabled(url, key),
-        "authorize": url + "/auth/v1/authorize",
-        "redirect": APP_REDIRECT_URL,
-    })
+    providers = _social_providers(url, key)
+    # Native Streamlit buttons always respond, even while a provider is unconfigured.
+    for provider, label in (("google", "Continue with Google"),
+                            ("apple", "Continue with Apple"),
+                            ("azure", "Continue with Microsoft")):
+        with st.container(key="am_social_" + provider):
+            if st.button(label, key="am_social_button_" + provider, use_container_width=True):
+                # Refresh status on every deliberate click, not just on a timer.
+                _social_providers.clear()
+                available = _social_providers(url, key)
+                if not available.get(provider):
+                    st.info(label.replace("Continue with ", "") +
+                            " sign-in is not activated yet. Please use another available method or explore as a guest.")
+                else:
+                    component = st.components.v2.component(
+                        "am_social_launch_pkce_v2",
+                        html='<p id="am-social-status" role="status" aria-live="polite">Opening secure sign-in…</p>',
+                        js=SOCIAL_LAUNCH_JS)
+                    component(key="am_social_launch_" + provider, data={
+                        "provider": provider, "authorize": url + "/auth/v1/authorize",
+                        "redirect": APP_REDIRECT_URL,
+                    })
+            if not providers.get(provider):
+                st.caption("Setup pending")
 
 def render_account():
     st.markdown("""
@@ -295,6 +301,10 @@ def render_account():
 div[data-testid="stDialog"] div[data-testid="stForm"] {border:1px solid rgba(214,186,128,.23);border-radius:17px;padding:20px;background:rgba(255,255,255,.025)}
 div[data-testid="stDialog"] input {min-height:48px!important;border-radius:11px!important;background:rgba(255,255,255,.055)!important}
 div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-gradient(110deg,#c99c51,#ead29b)!important;color:#211810!important;border:0!important;border-radius:11px!important;min-height:48px;font-weight:700!important}
+.st-key-am_social_google button,.st-key-am_social_apple button,.st-key-am_social_azure button {min-height:54px!important;border-radius:13px!important;font-weight:650!important;border:1px solid #D4AF6A!important}
+.st-key-am_social_google button {background:#F7F0DD!important;color:#0B2E25!important}
+.st-key-am_social_apple button {background:#101615!important;color:#F7F0DD!important}
+.st-key-am_social_azure button {background:#123C33!important;color:#F7F0DD!important}
 .am-auth-hero {text-align:center;padding:5px 0 15px}
 .am-auth-emblem {display:flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:14px;border:1px solid rgba(229,198,139,.35);margin:0 auto 14px;color:#e4c581;background:rgba(220,188,122,.07);font-size:25px}
 .am-auth-overline {color:#d2b477;font-size:10px;letter-spacing:.18em;font-weight:700}
@@ -371,7 +381,7 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
         st.warning(st.session_state.pop("am_auth_error"))
 
     st.caption("Recommended · Sign in or create your account in one secure step.")
-    render_google_signin()
+    render_social_signin()
     if st.button("Explore as a guest", key="am_auth_guest", use_container_width=True):
         st.query_params["area"] = "home"
         st.rerun()
@@ -446,7 +456,7 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
 
     st.markdown("""<div class="am-auth-guide"><div class="am-auth-overline">YOUR FIRST STEPS</div><h3>One ayah at a time</h3><div><b>01 · Read &amp; listen</b><span>Choose a surah and follow your reciter.</span></div><div><b>02 · Memorise</b><span>Repeat ayahs, hide the text and practise reciting.</span></div><div><b>03 · Understand &amp; review</b><span>Explore meanings, practise words and revisit passages.</span></div><div><b>04 · My Journey</b><span>Set your Hifdh goal and follow your revision calendar.</span></div><div><b>05 · Sanctuary</b><span>Use earned coins to personalise your quiet space.</span></div></div>""", unsafe_allow_html=True)
     st.markdown(
-        "<div class='am-auth-note'>No password required · Secure Google or email sign-in"
+        "<div class='am-auth-note'>No password required · Secure social or email sign-in"
         "<br>Qur’an reading remains free without an account.</div>",
         unsafe_allow_html=True,
     )
