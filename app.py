@@ -41,16 +41,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-if st.query_params.get("area") == "sanctuary":
-    import sanctuary_page
-    _sanctuary_root = pathlib.Path(sanctuary_page.__file__).parent
-    _sanctuary_revision = tuple((_sanctuary_root / name).stat().st_mtime_ns for name in ("sanctuary_page.py", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js"))
-    if getattr(sanctuary_page, "_LOADED_REVISION", None) != _sanctuary_revision:
-        importlib.reload(sanctuary_page)
-        sanctuary_page._LOADED_REVISION = _sanctuary_revision
-    sanctuary_page.render()
-    st.stop()
-
 @st.cache_resource
 def _load_studio(source_mtime):
     import importlib
@@ -902,6 +892,16 @@ if st.session_state.get("am_auth"):
         restore_cloud_learning()
 else:
     st.session_state.setdefault("am_cloud_review_rows", [])
+
+if st.query_params.get("area") == "sanctuary":
+    import sanctuary_page
+    _sanctuary_root = pathlib.Path(sanctuary_page.__file__).parent
+    _sanctuary_revision = tuple((_sanctuary_root / name).stat().st_mtime_ns for name in ("sanctuary_page.py", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js"))
+    if getattr(sanctuary_page, "_LOADED_REVISION", None) != _sanctuary_revision:
+        importlib.reload(sanctuary_page)
+        sanctuary_page._LOADED_REVISION = _sanctuary_revision
+    sanctuary_page.render()
+    st.stop()
 
 # Premium-feeling, accessible account entry point. Reading stays open to guests.
 from supabase_auth import render_account
