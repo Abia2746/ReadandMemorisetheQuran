@@ -292,7 +292,7 @@ def render_studio(
                         raise ValueError("No words could be matched reliably; no recording reward awarded.")
                     feedback = earn_recording_review(profile, surah, first, last, action_id)
                     saved_results = st.session_state.setdefault("_am_completed_live_recordings", {})
-                    saved_results[(profile, key)] = {"surah": surah, "first": first, "last": last, "words": list(validated.items()), **totals}
+                    saved_results[(profile, key)] = {"id": action_id, "surah": surah, "first": first, "last": last, "words": list(validated.items()), **totals}
                     # Bound session memory; this is only the latest practice result.
                     while len(saved_results) > 20:
                         saved_results.pop(next(iter(saved_results)))
