@@ -868,7 +868,7 @@ export function mountRecitation(root,data){
     }
     for(const [key,node] of wordNodes){
       const state=result.words.get(key);
-      if(node.dataset.result!==state){node.dataset.result=state||"";node.style.backgroundColor=finished&&state==="matched"?"#20553a":finished&&state==="flagged"?"#692c38":"";node.style.color=finished&&state==="matched"?"#b5f4c8":finished&&state==="flagged"?"#ffc0c6":"";}
+      if(node.dataset.result!==state){node.dataset.result=state||"";}
       if(blind.checked && state==="matched" && !revealedWords.has(key)){
         revealedWords.add(key);updateMemoryWord(key,node);
       }
@@ -876,9 +876,20 @@ export function mountRecitation(root,data){
     for(const key of Object.keys(result.totals))scoreTotals[key].textContent=result.totals[key];
     scoreCard.hidden=false;
   }
-  drawPassage();
+  function restoreCompletedScore(){
+    const saved=data.completedRecording;
+    if(!saved||saved.surah!==selection.surah||saved.first!==selection.first||saved.last!==selection.end||!Array.isArray(saved.words))return;
+    const valid=new Map(saved.words), result={words:new Map(),verses:new Map(),totals:{matched:0,flagged:0,unverified:0}};
+    for(const key of wordNodes.keys()){
+      const raw=valid.get(key),state=["matched","flagged","unverified"].includes(raw)?raw:"unverified";
+      const ref=key.slice(0,key.lastIndexOf(":")),v=result.verses.get(ref)||{matched:0,flagged:0,unverified:0};
+      result.words.set(key,state);v[state]++;result.totals[state]++;result.verses.set(ref,v);
+    }
+    paintScore(result,true);
+  }
+  drawPassage();restoreCompletedScore();
   const loadReference=()=>awaitRecorderStep(verifiedReference(abort.signal),60000,abort.signal,modelHelp).then(value=>{
-    if(!dead){reference=value;drawPassage();refresh()}return value;
+    if(!dead){reference=value;drawPassage();restoreCompletedScore();refresh()}return value;
   });
   const ruleNotice=add("p","Loading rule labels…",footer);ruleNotice.className="recite-status";
   function fetchRules(){
@@ -951,11 +962,12 @@ export function mountRecitation(root,data){
     score=null;scoreCard.hidden=true;
     for(const line of ayahLines.values())delete line.dataset.result;
     for(const [ayah,button] of ayahButtons){delete button.dataset.result;button.setAttribute("aria-label","Jump to ayah "+ayah)}
-    for(const node of wordNodes.values())delete node.dataset.result;
+    for(const node of wordNodes.values()){delete node.dataset.result;node.style.removeProperty("background-color");node.style.removeProperty("color");}
   }
   async function finish(){
     if(!mic||closing)return;
     closing=true;stop.disabled=true;clearInterval(healthTimer);
+    let completedReward=null;
     const pendingPraise=voiceLine;voiceLine=false;
     spotlight(null);say("ready","Recording complete. Listen back or start another recitation.");
     const current=mic;mic=null;
@@ -983,7 +995,12 @@ export function mountRecitation(root,data){
         say("good","Well done on your stretch.");
         void playPraise();
       }
-      const sessionId=crypto.randomUUID();
+      const sessionId=globalThis.crypto?.randomUUID?.()||("live-"+Date.now()+"-"+Math.random().toString(36).slice(2));
+      // Report only completed, non-interrupted practice with actual word evidence.
+      // The server validates passage scope and enforces daily award limits.
+      if(!interrupted&&outcome.totals.matched>0&&selection.surah===data.surah&&selection.first===data.first&&selection.end===data.end){
+        completedReward={id:sessionId,surah:selection.surah,first:selection.first,last:selection.end,matched:outcome.totals.matched,flagged:outcome.totals.flagged,unverified:outcome.totals.unverified,words:[...outcome.words]};
+      }
       if(!interrupted && (result.matched || Array.from(outcome.verses.values()).some(v=>v.matched||v.flagged))){
         const verses=new Map();
         for(const [ref,v] of outcome.verses){
@@ -1017,8 +1034,10 @@ export function mountRecitation(root,data){
         node.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();node.click()}};
       }
       updateMemory();
-    }catch{if(!dead)status.textContent="Recording interrupted. Please try again."}
-    finally{await wake?.release().catch(()=>{});wake=null;blind.disabled=false;previewVoice.disabled=false;session?.dispose();session=null;prepared?.release();prepared=null;closing=false;reader.classList.remove("nurani-live");stop.hidden=true;start.hidden=true;navigation.hidden=false;controls.hidden=true;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();}
+    }catch(error){console.error("Recitation review",error);if(!dead)status.textContent="Recording review could not finish: "+String(error?.message||error).slice(0,160)}
+    finally{try{await wake?.release()}catch(_){};wake=null;blind.disabled=false;previewVoice.disabled=false;try{session?.dispose()}catch(_){};session=null;try{prepared?.release()}catch(_){};prepared=null;closing=false;reader.classList.remove("nurani-live");stop.hidden=true;start.hidden=true;navigation.hidden=false;controls.hidden=true;progress.hidden=true;start.disabled=dead;refresh();if(dead)await engine?.dispose();
+      if(!dead&&completedReward&&data.onRecordingComplete){try{data.onRecordingComplete(completedReward)}catch(error){status.textContent="Review ready; reward could not be submitted. "+String(error?.message||error)}}
+    }
   }
   blind.onchange=()=>{revealedWords.clear();updateMemory()};
   stop.onclick=()=>void finish();
