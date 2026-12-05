@@ -886,6 +886,10 @@ export function mountRecitation(root,data){
       result.words.set(key,state);v[state]++;result.totals[state]++;result.verses.set(ref,v);
     }
     paintScore(result,true);
+    const cached=globalThis.__amuallimLastLiveAudio;
+    if(!url&&saved.id&&cached?.id===saved.id&&cached.profile===data.profile){
+      url=URL.createObjectURL(cached.blob);player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
+    }
   }
   drawPassage();restoreCompletedScore();
   const loadReference=()=>awaitRecorderStep(verifiedReference(abort.signal),60000,abort.signal,modelHelp).then(value=>{
@@ -978,7 +982,8 @@ export function mountRecitation(root,data){
       const evidence=session.evidence();
       autoState=tracker.ingest(evidence,samples.subarray(0,count));
       const captured=captureInput.captured;
-      url=URL.createObjectURL(pcmWave(captured));
+      const recordingBlob=pcmWave(captured);
+      url=URL.createObjectURL(recordingBlob);
       player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
       status.textContent=interrupted?"Recording interrupted. The captured portion is ready for playback.":"Recording ready for playback.";
 
@@ -1000,6 +1005,9 @@ export function mountRecitation(root,data){
       // The server validates passage scope and enforces daily award limits.
       if(!interrupted&&outcome.totals.matched>0&&selection.surah===data.surah&&selection.first===data.first&&selection.end===data.end){
         completedReward={id:sessionId,surah:selection.surah,first:selection.first,last:selection.end,matched:outcome.totals.matched,flagged:outcome.totals.flagged,unverified:outcome.totals.unverified,words:[...outcome.words]};
+        // A Streamlit reward submission remounts the component. Keep just
+        // this WAV in document memory, never send microphone audio to Python.
+        globalThis.__amuallimLastLiveAudio={id:sessionId,profile:data.profile,blob:recordingBlob};
       }
       if(!interrupted && (result.matched || Array.from(outcome.verses.values()).some(v=>v.matched||v.flagged))){
         const verses=new Map();
@@ -1075,6 +1083,7 @@ export function mountRecitation(root,data){
         if(dead||closing||prepared!==capture)void lock.release();else wake=lock;
       }).catch(()=>{});
       startupStage="recording state";
+      if(globalThis.__amuallimLastLiveAudio?.profile===data.profile)delete globalThis.__amuallimLastLiveAudio;
       clearRecording();samples=new Float32Array(16000);count=0;
       score=recitationScore([...wordNodes.keys()]);
 
