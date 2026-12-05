@@ -890,6 +890,10 @@ from cloud_profile import restore_cloud_learning
 if st.session_state.get("am_auth"):
     if ensure_session_valid():
         restore_cloud_learning()
+        from welcome_email import request_welcome_email, render_welcome
+        request_welcome_email()
+        if st.session_state.pop("am_new_login", False):
+            render_welcome()
 else:
     st.session_state.setdefault("am_cloud_review_rows", [])
 
@@ -915,6 +919,7 @@ def _account_dialog():
 home_area = st.query_params.get("area", "home")
 if home_area == "home":
     learner = html_escape.escape(st.session_state.name or "Learner")
+    account_label = "My account" if st.session_state.get("am_auth") else "Sign in"
     due = len(st.session_state.get("am_cloud_review_rows") or [])
     st.markdown("""
 <style>
@@ -941,7 +946,7 @@ if home_area == "home":
 """, unsafe_allow_html=True)
     st.markdown(f"""
 <div class="am-home">
-<div class="top"><span>۞ Al-Mu’allim <small>المعلم</small></span><a class="pill" href="?area=profile" target="_self">Sign in</a></div>
+<div class="top"><span>۞ Al-Mu’allim <small>المعلم</small></span><a class="pill" href="?area=profile" target="_self">{account_label}</a></div>
 <div class="greet"><span>Assalamu alaikum <strong>{learner}</strong></span><span class="pill">✦ Your journey</span></div>
 <section class="glass"><span class="pill">✧ Ayah a Day</span>
 <div class="arabic" lang="ar">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
