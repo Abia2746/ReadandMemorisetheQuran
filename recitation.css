@@ -324,3 +324,12 @@ background-color:#061f23;background-image:radial-gradient(ellipse at 94% 4%,#c5e
 .nurani-mode .nurani-prep-portrait{object-fit:contain;object-position:center bottom;border:0;border-radius:0;filter:drop-shadow(0 0 12px #e6cf8b55);animation:noor-breathe 5s ease-in-out infinite;transform-origin:center bottom}
 @keyframes noor-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025,1.035)}}
 @media(prefers-reduced-motion:reduce){.nurani-mode .nurani-prep-portrait{animation:none}}
+
+/* Actual microphone evidence: retain green/red marks during and after practice.
+   Gold remains the current-word position, not a correctness verdict. */
+.timing-lab .recite-word[data-result="matched"]{background:linear-gradient(145deg,#2c8a5966,#155536b8)!important;border:1px solid #78e8a4!important;border-radius:12px;box-shadow:inset 0 1px 3px #aaf5c455,0 0 12px #63e99b44!important;color:#c5ffda!important}
+.timing-lab .recite-word[data-result="flagged"]{background:linear-gradient(145deg,#a8465855,#6a2538bb)!important;border:1px solid #ff9aa6!important;border-radius:12px;box-shadow:inset 0 1px 3px #ffbac955,0 0 12px #ff7b9540!important;color:#ffd2da!important}
+.timing-lab .recite-word[data-result="matched"] .recite-script,.timing-lab .recite-word[data-result="matched"] .recite-script [data-rule]{color:#c5ffda!important}
+.timing-lab .recite-word[data-result="flagged"] .recite-script,.timing-lab .recite-word[data-result="flagged"] .recite-script [data-rule]{color:#ffd2da!important}
+.timing-lab .recite-word.current[data-result="matched"],.timing-lab .recite-word.current[data-result="flagged"]{outline:2px solid #F5E0A0;outline-offset:2px}
+.timing-lab .recite-word.recite-audio-current{outline:2px solid #F5E0A0;outline-offset:2px}
