@@ -67,6 +67,9 @@ function attachHifdhJourney(component,D,ui){
   const surahLabel=field("Choose your surah",surah);
   const showSurah=()=>{surahLabel.hidden=goal.value==="whole"};
   goal.onchange=showSurah;showSurah();
+  const order=CE("select","");
+  option(order,"mushaf","Mushaf order · Al-Fatihah onwards");option(order,"short_first","From An-Nas towards Al-Fatihah");
+  order.value=config.order||"mushaf";field("Memorisation order",order);
   const months=CE("select","");
   for(const m of [1,2,3,6,9,12,18,24,30,36,48,60,72,120])
     option(months,m,m<12?m+" months":m%12===0?m/12+" years":m+" months");
@@ -79,6 +82,25 @@ function attachHifdhJourney(component,D,ui){
   const reviewMins=CE("select","");
   for(const m of [0,5,10,15,20,25,30,40,45,60,75,90])option(reviewMins,m,m+" min");
   reviewMins.value=String(config.review_minutes??15);field("Revision time",reviewMins);
+  const newPace=CE("select",""),reviewPace=CE("select","");
+  for(let n=1;n<=30;n++)option(newPace,n,n+" min / ayah");
+  for(let n=1;n<=10;n++)option(reviewPace,n,n+" min / ayah");
+  newPace.value=String(config.new_pace||5);reviewPace.value=String(config.review_pace||2);
+  field("Estimated time to learn one ayah",newPace);field("Estimated time to recall one ayah",reviewPace);
+  const estimate=CE("p","am-hifdh-note am-hifdh-live-estimate");form.appendChild(estimate);
+  function paintEstimate(){
+    const total=goal.value==="whole"?6236:Number((state.surahs||[]).find(c=>c.n===Number(surah.value))?.count||0);
+    const known=goal.value==="whole"?Number(state.total_memorised||0):(state.inventory||[]).filter(r=>r.surah===Number(surah.value)).reduce((n,r)=>n+r.to-r.from+1,0);
+    const left=Math.max(0,total-known),start=new Date((config.start||state.today||new Date().toISOString().slice(0,10))+"T12:00:00Z");
+    const deadline=new Date(start);deadline.setUTCDate(1);deadline.setUTCMonth(deadline.getUTCMonth()+Number(months.value));
+    const maxDay=new Date(Date.UTC(deadline.getUTCFullYear(),deadline.getUTCMonth()+1,0)).getUTCDate();
+    deadline.setUTCDate(Math.min(start.getUTCDate(),maxDay));
+    let count=0;const day=new Date((state.today||new Date().toISOString().slice(0,10))+"T12:00:00Z");
+    for(let i=0;day<=deadline&&i<3700;i++,day.setUTCDate(day.getUTCDate()+1))if(days.has((day.getUTCDay()+6)%7))count++;
+    const required=left?Math.ceil(left/Math.max(1,count)):0,cap=Math.min(30,Math.floor(Number(newMins.value)/Number(newPace.value)));
+    estimate.textContent=left+" ayahs remaining · "+count+" study days · "+required+" new ayahs needed per study day. Your estimated capacity: "+cap+". "+(left&&(!count||required>cap)?"Consider extending the deadline or adjusting your routine.":"Revision may reduce this pace.");
+  }
+  for(const control of [goal,surah,months,newMins,reviewMins,newPace,reviewPace])control.addEventListener("change",paintEstimate);
   const lead=CE("select","");
   for(const m of [0,5,10,15,20,30,45,60])option(lead,m,m===0?"At the start":m+" min beforehand");
   lead.value=String(config.remind_before??10);field("Reminder before study",lead);
@@ -91,7 +113,7 @@ function attachHifdhJourney(component,D,ui){
     button.onclick=()=>{
       if(days.has(i)&&days.size===1){notify("Choose at least one study day.");return}
       days.has(i)?days.delete(i):days.add(i);
-      button.setAttribute("aria-pressed",String(days.has(i)));
+      button.setAttribute("aria-pressed",String(days.has(i)));paintEstimate();
     };
     weekButtons.appendChild(button);
   });
@@ -106,10 +128,36 @@ function attachHifdhJourney(component,D,ui){
     goal:goal.value,surah:Number(surah.value)||2,months:Number(months.value)||24,
     weekdays:[...days].sort((a,b)=>a-b),time:time.value||"18:30",
     minutes:Number(newMins.value)||35,review_minutes:Number(reviewMins.value),
-    remind_before:Number(lead.value),focus:Boolean(check.checked)
+    remind_before:Number(lead.value),focus:Boolean(check.checked),order:order.value,new_pace:Number(newPace.value),review_pace:Number(reviewPace.value)
   }});
-  form.appendChild(saveBtn);editor.appendChild(form);left.appendChild(editor);
+  form.appendChild(saveBtn);editor.appendChild(form);left.appendChild(editor);paintEstimate();
 
+  const inventory=CE("section","am-hifdh-card am-hifdh-inventory");
+  append(inventory,CE("div","am-hifdh-overline","Your existing Hifdh"),CE("h3","","What have you memorised?"),
+    CE("p","am-hifdh-note","Add entire surahs or exact ayah ranges. Overlaps are counted once. This is self-reported, not a certificate of mastery."),
+    CE("strong","am-hifdh-inventory-total",String(state.total_memorised||0)+" / 6,236 ayahs recorded"));
+  const inventoryForm=CE("div","am-hifdh-form");
+  const invSurah=CE("select",""),invFirst=CE("input",""),invLast=CE("input",""),invStrength=CE("select","");
+  for(const c of state.surahs||[])option(invSurah,c.n,c.n+" · "+c.name+" ("+c.count+")");
+  invSurah.value=String(config.surah||2);
+  for(const el of [invFirst,invLast]){el.type="number";el.min="1";el.step="1";el.inputMode="numeric";}
+  for(const [v,label] of [["weak","Needs rebuilding"],["steady","Mostly retained"],["strong","Confident recall"]])option(invStrength,v,label);
+  invStrength.value="steady";
+  function invBounds(){const count=Number((state.surahs||[]).find(c=>c.n===Number(invSurah.value))?.count||1);invFirst.max=invLast.max=String(count);invFirst.value="1";invLast.value=String(count);}
+  invSurah.onchange=invBounds;invBounds();
+  for(const [label,control] of [["Surah",invSurah],["From ayah",invFirst],["To ayah",invLast],["Current familiarity",invStrength]]){
+    const wrapper=CE("label","am-hifdh-field");append(wrapper,CE("span","",label),control);inventoryForm.appendChild(wrapper);
+  }
+  const whole=btn("Select entire surah","am-button"),addInv=btn("✧ Add memorised passage","am-button am-primary");
+  whole.onclick=invBounds;addInv.onclick=()=>{const first=Number(invFirst.value),last=Number(invLast.value);
+    if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>Number(invLast.max)){notify("Select a valid ayah range.");return;}
+    send("inventory",{surah:Number(invSurah.value),first,last,strength:invStrength.value});};
+  append(inventoryForm,whole,addInv);inventory.appendChild(inventoryForm);
+  const known=CE("details","am-hifdh-known");
+  known.appendChild(CE("summary","","View all memorised passages · "+(state.inventory||[]).length+" ranges"));
+  const knownList=CE("div","am-hifdh-known-list");for(const r of state.inventory||[])knownList.appendChild(CE("p","",r.label));
+  if(!knownList.children.length)knownList.appendChild(CE("p","am-hifdh-note","No passages recorded yet."));
+  known.appendChild(knownList);inventory.appendChild(known);left.appendChild(inventory);
   const today=CE("div","am-hifdh-card am-hifdh-today");
   append(today,CE("div","am-hifdh-overline","Every day is a fresh beginning"),
     CE("h3","","Today's study plan"));
@@ -117,7 +165,10 @@ function attachHifdhJourney(component,D,ui){
   for(const [label,value] of [
     ["Self-reported",(state.done||0)+" / "+(state.goal_total||0)],
     ["Progress",(state.progress_pct||0)+"%"],
-    ["Suggested",String(state.required_ayahs_per_day||0)+" ayahs / day"]
+    ["Required pace",String(state.required_ayahs_per_day||0)+" ayahs / day"],
+    ["Today’s new target",String(state.recommended_ayahs||0)+" ayahs"],
+    ["Review due",String(state.due_count||0)+" ayahs"],
+    ["Review capacity",String(state.review_capacity||0)+" ayahs"]
   ]){
     const cell=CE("div","am-hifdh-metric");
     append(cell,CE("strong","",value),CE("span","",label));metrics.appendChild(cell);
@@ -129,6 +180,7 @@ function attachHifdhJourney(component,D,ui){
   today.appendChild(CE("p","am-hifdh-note","Target: "+(state.deadline||"not set")+" · "+(state.days_left||0)+" planned study days remaining."));
   if(state.overload)today.appendChild(CE("p","am-hifdh-warning",
     "This deadline may require too much per study day, especially for long ayahs. Consider extending your timeline rather than rushing."));
+  if(state.unplanned_reviews)today.appendChild(CE("p","am-hifdh-warning",state.unplanned_reviews+" reviews will carry forward. "+(state.revision_priority?"New memorisation has been reduced to protect recall.":"Older due dates remain prioritised.")));
   const steps=CE("div","am-hifdh-steps");
   function step(num,description){
     const row=CE("div","am-hifdh-step");
@@ -144,11 +196,32 @@ function attachHifdhJourney(component,D,ui){
   }else{
     
     step("02","Listen once to a trusted reciter, then work through a few words at a time.");
-    for(const r of state.today_ranges||[])step("✦","Sabq · "+r.label);
+    for(const r of state.today_ranges||[])step("✦","Sabaq · "+r.label);
     step("03","Recite without hints and review difficult sounds with a qualified teacher.");
   }
-  for(const r of state.sabqi_ranges||[])step("↻","Sabqi · "+r.label);
-  for(const r of state.manzil_ranges||[])step("↻","Manzil · "+r.label);
+  function passageCard(r,kind,interactive=true){
+    const card=CE("div","am-hifdh-passage am-hifdh-"+kind);
+    append(card,CE("span","am-hifdh-overline",kind==="new"?"SABAQ · NEW":kind==="sabqi"?"SABQI · RECENT / WEAK":"MANZIL · OLDER / STABLE"),CE("strong","",r.label));
+    if(interactive){
+      // Split navigation into exact reader-sized portions (maximum 10 ayahs).
+      for(let a=r.from;a<=r.to;a+=10){
+        const end=Math.min(r.to,a+9),open=btn((kind==="new"?"Memorise ":"Open ")+a+(a===end?"":"–"+end),"am-button");
+        open.onclick=()=>send("open_passage",{surah:r.surah,first:a,last:end,mode:kind==="new"?"memorise":"read"});card.appendChild(open);
+      }
+      if(kind!=="new"){
+        const ratings=CE("div","am-hifdh-ratings");
+        for(const [value,label] of [["meaning","Relearn"],["prompt","Needed help"],["recalled","Recalled unaided"]]){
+          const b=btn(label,"am-button");b.onclick=()=>send("review_range",{surah:r.surah,first:r.from,last:r.to,rating:value});ratings.appendChild(b);
+        }card.appendChild(ratings);
+      }
+    }return card;
+  }
+  // Revision before new work: preserve exact passage references.
+  const tasks=CE("div","am-hifdh-task-list");
+  for(const r of state.sabqi_ranges||[])tasks.appendChild(passageCard(r,"sabqi"));
+  for(const r of state.manzil_ranges||[])tasks.appendChild(passageCard(r,"manzil"));
+  if(!state.finished_today)for(const r of state.today_ranges||[])tasks.appendChild(passageCard(r,"new"));
+  today.appendChild(tasks);
   today.appendChild(steps);
   const done=btn("✓ I completed today's planned passage","am-button am-primary am-hifdh-done");
   done.disabled=!saved||state.finished_today||!state.study_today||!(state.today_ranges||[]).length;
@@ -156,6 +229,49 @@ function attachHifdhJourney(component,D,ui){
   today.appendChild(CE("p","am-hifdh-note","Completion is self-reported. Missed days are recalculated without penalties, and finishing a plan never certifies Tajweed accuracy."));
   right.appendChild(today);
 
+  const visualCalendar=CE("section","am-hifdh-card am-hifdh-calendar");
+  append(visualCalendar,CE("div","am-hifdh-overline","Your revision map"),CE("h3","","Hifdh calendar"),
+    CE("p","am-hifdh-note","90-day rolling forecast. Future dates assume you finish the scheduled work and recall successfully. The plan recalculates after each result."));
+  const forecasts=state.calendar_days||[],byDate=new Map(forecasts.map(d=>[d.date,d]));
+  if(forecasts.length){
+    const first=forecasts[0].date,last=forecasts.at(-1).date;
+    let selected=first,month=first.slice(0,7);
+    const nav=CE("div","am-hifdh-calendar-nav"),prev=btn("‹","am-button"),next=btn("›","am-button"),title=CE("strong","","");
+    prev.setAttribute("aria-label","Previous month");next.setAttribute("aria-label","Next month");
+    append(nav,prev,title,next);visualCalendar.appendChild(nav);
+    const grid=CE("div","am-hifdh-calendar-grid"),detail=CE("div","am-hifdh-calendar-detail");
+    append(visualCalendar,grid,detail);
+    function draw(){
+      grid.replaceChildren();detail.replaceChildren();
+      const start=new Date(month+"-01T12:00:00Z"),year=start.getUTCFullYear(),m=start.getUTCMonth();
+      title.textContent=start.toLocaleDateString("en-GB",{month:"long",year:"numeric",timeZone:"UTC"});
+      prev.disabled=month<=first.slice(0,7);next.disabled=month>=last.slice(0,7);
+      for(const d of ["M","T","W","T","F","S","S"])grid.appendChild(CE("span","am-hifdh-week-label",d));
+      for(let i=0;i<(start.getUTCDay()+6)%7;i++)grid.appendChild(CE("span","am-hifdh-calendar-empty"));
+      const n=new Date(Date.UTC(year,m+1,0)).getUTCDate();
+      for(let i=1;i<=n;i++){
+        const key=month+"-"+String(i).padStart(2,"0"),d=byDate.get(key),cell=btn(String(i),"am-hifdh-calendar-day");
+        cell.disabled=!d;cell.setAttribute("aria-pressed",String(key===selected));
+        cell.setAttribute("aria-label",key+(d?": "+d.new_count+" new, "+d.review_count+" review ayahs":" outside forecast"));
+        if(d){cell.classList.toggle("am-calendar-rest",!d.study);cell.classList.toggle("am-calendar-complete",d.completed_today);
+          const markers=CE("span","am-calendar-dots");if(d.new_count)markers.appendChild(CE("i","am-dot-new"));if(d.review_count)markers.appendChild(CE("i","am-dot-review"));cell.appendChild(markers);}
+        cell.onclick=()=>{selected=key;draw();};grid.appendChild(cell);
+      }
+      const d=byDate.get(selected);if(!d)return;
+      append(detail,CE("h3","",new Date(selected+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"})),CE("p","am-hifdh-note",d.completed_today?"New passage completed":d.study?d.new_count+" new · "+d.review_count+" review":"Rest / catch-up day"));
+      if(d.deferred)detail.appendChild(CE("p","am-hifdh-note",d.deferred+" due reviews carried forward"));
+      for(const [kind,ranges] of [["sabqi",d.sabqi],["manzil",d.manzil],["new",d.new]])for(const r of ranges)detail.appendChild(passageCard(r,kind,false));
+      if(!d.new_count&&!d.review_count)detail.appendChild(CE("p","am-hifdh-note","No scheduled passages. You may rest or listen."));
+    }
+    function shift(delta){const d=new Date(month+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+delta);month=d.toISOString().slice(0,7);selected=forecasts.find(d=>d.date.startsWith(month))?.date||first;draw();}
+    prev.onclick=()=>shift(-1);next.onclick=()=>shift(1);draw();
+  }else visualCalendar.appendChild(CE("p","am-hifdh-note","Create your plan to see exact daily assignments."));
+  right.appendChild(visualCalendar);
+  const method=CE("div","am-hifdh-card");
+  append(method,CE("h3","","Revision before new memorisation"),
+    CE("p","am-hifdh-note","Sabaq, Sabqi and Manzil are established Hifdh teaching practices. This app adds a due-date scheduler: next day, then 3, 7, 14 and up to 30 days after successful reviews. A prompted or failed recall returns to next-day revision. The intervals are app-designed, not attributed to a particular imam."));
+  for(const [label,url] of [["Al-Haramain Maqraa · personalised teaching","https://maqraa.prh.gov.sa/en/about"],["Traditional Hifdh framework","https://thehifzproject.com/articles/sabaq-sabqi-manzil"]]){const link=CE("a","am-hifdh-source",label);link.href=url;link.target="_blank";link.rel="noopener noreferrer";method.appendChild(link);}
+  right.appendChild(method);
   const calendar=CE("div","am-hifdh-card");
   append(calendar,CE("h3","","Gentle device reminders"),
     CE("p","am-hifdh-note","Import a 90-day schedule into Apple Calendar and enable its alerts for device notifications. You control all reminders."));
