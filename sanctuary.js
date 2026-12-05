@@ -69,7 +69,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const hotspots={plant_olive:[83,55],lantern_brass:[94,85],rug_emerald:[55,85],stand_walnut:[55,86],art_geometry:[20,28]};
   const marker=node("div","sl-object-marker");marker.hidden=true;stage.append(marker);
-  function paintView(){const limit=(zoom-1)*50;panX=Math.max(-limit,Math.min(limit,panX));panY=Math.max(-limit,Math.min(limit,panY));stage.style.transform="translate("+panX+"%,"+panY+"%) scale("+zoom+")";}
+  function paintView(){const limit=(zoom-1)*50;panX=Math.max(-limit,Math.min(limit,panX));panY=Math.max(-limit,Math.min(limit,panY));stage.style.transform="translate3d("+panX+"%,"+panY+"%,0) scale("+zoom+")";}
   const controls=node("div","sl-original-controls");controls.hidden=true;
   const weather=node("select","sl-weather");weather.setAttribute("aria-label","Rain intensity");
   for(const [key,label] of [["off","Clear sky"],["drizzle","Gentle rain"],["steady","Steady rain"],["storm","Heavy rain"]]){const o=node("option","",label);o.value=key;weather.append(o)}
@@ -84,11 +84,34 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     if(item){selected=item.id;const pos=hotspots[selected];if(pos){marker.hidden=false;marker.style.left=pos[0]+"%";marker.style.top=pos[1]+"%";marker.textContent=item.name;zoom=1.4;panX=(50-pos[0])*zoom;panY=(50-pos[1])*zoom;paintView();}description.textContent=item.name+" · original artwork preview";}
     else resetView();
   }
-  const pointers=new Map();let pinch=null;
-  stage.onpointerdown=e=>{if(controls.hidden)return;stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const [a,b]=pointers.values();pinch={distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),zoom}}};
-  stage.onpointermove=e=>{const prev=pointers.get(e.pointerId);if(!prev)return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2&&pinch){const [a,b]=pointers.values();zoom=Math.max(1,Math.min(2.5,pinch.zoom*Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance))}else if(pointers.size===1){if(zoom===1)zoom=1.25;panX+=(e.clientX-prev.x)/Math.max(1,room.clientWidth)*100;panY+=(e.clientY-prev.y)/Math.max(1,room.clientHeight)*100}paintView()};
-  stage.onpointerup=stage.onpointercancel=e=>{pointers.delete(e.pointerId);pinch=null};
-  stage.onwheel=e=>{if(controls.hidden)return;e.preventDefault();zoom=Math.max(1,Math.min(2.5,zoom*(e.deltaY<0?1.12:.9)));paintView()};
+  // Bind gestures to a stationary hit surface, never to the moving artwork.
+  const touchSurface=node("div","sl-touch-surface");
+  touchSurface.tabIndex=0;touchSurface.setAttribute("aria-label","Explore lounge: drag to pan, pinch to zoom");
+  room.append(touchSurface);
+  let gesture=null;
+  function snapshot(touches){return Array.from(touches,t=>({x:t.clientX,y:t.clientY}));}
+  function begin(points){if(!points.length){gesture=null;return}
+    const p=points[0],q=points[1];gesture={x:q?(p.x+q.x)/2:p.x,y:q?(p.y+q.y)/2:p.y,d:q?Math.max(1,Math.hypot(p.x-q.x,p.y-q.y)):0,zoom,panX,panY,n:points.length};}
+  function move(points){if(!points.length)return;if(!gesture||gesture.n!==points.length){begin(points);return}
+    const p=points[0],q=points[1],x=q?(p.x+q.x)/2:p.x,y=q?(p.y+q.y)/2:p.y;
+    if(q){zoom=Math.max(1,Math.min(2.5,gesture.zoom*Math.hypot(p.x-q.x,p.y-q.y)/gesture.d));}
+    else if(zoom===1){zoom=1.35;}
+    const bounds=touchSurface.getBoundingClientRect();
+    panX=gesture.panX+(x-gesture.x)/Math.max(1,bounds.width)*100;
+    panY=gesture.panY+(y-gesture.y)/Math.max(1,bounds.height)*100;
+    paintView();
+  }
+  touchSurface.addEventListener("touchstart",e=>{e.preventDefault();begin(snapshot(e.touches));},{passive:false});
+  touchSurface.addEventListener("touchmove",e=>{e.preventDefault();move(snapshot(e.touches));},{passive:false});
+  touchSurface.addEventListener("touchend",e=>{begin(snapshot(e.touches));},{passive:false});
+  touchSurface.addEventListener("touchcancel",()=>{gesture=null});
+  touchSurface.addEventListener("gesturestart",e=>e.preventDefault(),{passive:false});
+  touchSurface.addEventListener("gesturechange",e=>e.preventDefault(),{passive:false});
+  touchSurface.onpointerdown=e=>{if(e.pointerType==="touch")return;touchSurface.setPointerCapture(e.pointerId);begin([{x:e.clientX,y:e.clientY}])};
+  touchSurface.onpointermove=e=>{if(e.pointerType!=="touch"&&gesture)move([{x:e.clientX,y:e.clientY}])};
+  touchSurface.onpointerup=touchSurface.onpointercancel=()=>{gesture=null};
+  touchSurface.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(1,Math.min(2.5,zoom*(e.deltaY<0?1.12:.9)));paintView()},{passive:false});
+  touchSurface.onkeydown=e=>{const directions={ArrowLeft:[8,0],ArrowRight:[-8,0],ArrowUp:[0,8],ArrowDown:[0,-8]};if(directions[e.key]){e.preventDefault();step(...directions[e.key])}};
   function animate(now){
     if(!shell.isConnected)return;
     frame=requestAnimationFrame(animate);
@@ -99,7 +122,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const count={drizzle:35,steady:85,storm:160}[rain]||0;
     for(let i=0;i<count;i++){const x=((i*73.71)%w),y=(i*41.7+now*(.12+(i%7)*.025))%h;g.strokeStyle="rgba(190,222,247,"+(.12+(i%5)*.045)+")";g.lineWidth=.6+(i%3)*.3;g.beginPath();g.moveTo(x,y);g.lineTo(x-3,y+8+(i%7)*3);g.stroke()}
   }
-  requestAnimationFrame(()=>{frame=requestAnimationFrame(animate)});
+  frame=requestAnimationFrame(animate);
   function journal(){
     openPanel("Reflection journal");
     const key="muallim:sanctuary:journal:"+profile;
