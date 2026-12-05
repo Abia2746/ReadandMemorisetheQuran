@@ -1,4 +1,4 @@
-function mountSanctuary(host, items, navigate, profile, equipped = {}) {
+function mountSanctuary(host, items, navigate, profile, equipped = {}, wallet = {}, onRoomAction = null, roomMessage = "") {
   const node = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -10,6 +10,9 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     b.type = "button"; b.onclick = action;
     return b;
   };
+  const owned=new Set(Array.isArray(wallet.owned)?wallet.owned:[]);
+  const xp=Math.max(0,Number(wallet.xp)||0),coins=Math.max(0,Number(wallet.coins)||0);
+  let pendingAction=false;
   const gallery = [
     ["plant_olive","Growth",187],["lantern_brass","Light",348],
     ["rug_emerald","Focus",501],["stand_walnut","Reverence",654],
@@ -135,7 +138,12 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const b=button(label,()=>target==="journal"?journal():target==="room"?close(false):navigate(target),"sl-navbtn");
     b.prepend(node("i","",mark));if(target==="room")b.setAttribute("aria-current","page");nav.append(b);
   }
-  bar.append(name,nav);collection.append(node("h2","sl-title","✧  Room Collection"));
+  const walletBar=node("div","sl-wallet");
+  walletBar.append(node("span","sl-wallet-chip","✦ "+xp+" XP"),node("span","sl-wallet-chip","◈ "+coins+" coins"),node("span","sl-wallet-chip",owned.size+" owned"));
+  const expandRoom=button("⛶ Expand lounge",()=>{const expanded=shell.classList.toggle("sl-expanded");expandRoom.textContent=expanded?"↙ Collection beside room":"⛶ Expand lounge";expandRoom.setAttribute("aria-pressed",String(expanded));if(expanded)room.scrollIntoView({block:"start"});},"sl-pill");expandRoom.setAttribute("aria-pressed","false");
+  walletBar.append(expandRoom);bar.append(name,nav);
+  const walletStatus=node("p","sl-wallet-status",roomMessage||"");walletStatus.setAttribute("role","status");walletStatus.hidden=!roomMessage;
+  collection.append(node("h2","sl-title","✧  Room Collection"),walletStatus);
   collection.append(node("p","sl-included-note","Furnishings shown in this furnished artwork are included in the view. Inspect them for free."));
   for(const [id,meaning,y] of gallery){
     const item=items.find(i=>i.id===id);if(!item)continue;
@@ -147,7 +155,7 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   }
   // Photo-based layers: the original high-resolution render is never stretched
   // into a new room. Colour studies reuse its pixels and preserve its shadows.
-  const displayed=new Map();
+  const displayed=new Map(Object.entries(equipped||{}).filter(([category,id])=>owned.has(id)&&items.some(item=>item.id===id&&item.category===category)));
   let temporary=null, paintGeneration=0, failed=false, disposed=false;
   const previewNote=node("div","sl-decor-note");previewNote.hidden=true;room.append(previewNote);
   const W=1585,H=903;
@@ -267,12 +275,12 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     }
   }
   function note(message){
-    previewNote.replaceChildren(node("span","",message),button("Clear preview",()=>{temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Restore original",()=>{displayed.clear();temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"));
+    previewNote.replaceChildren(node("span","",message),button("Clear preview",()=>{temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Clear temporary preview",()=>{temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"));
     previewNote.hidden=false;
   }
   function showDecor(item,persist){
     if(!supported(item.id))return;
-    if(persist){displayed.set(item.category,item.id);temporary=null;}else temporary=item.id;
+    if(persist){requestAction("equip",item);return;}else temporary=item.id;
     resetView();controls.hidden=true;
     const description=finishes[item.id]?" · photographic colour study":sprites.has(item.id)?" · rendered decoration":" · live atmosphere";
     note(item.name+description+(persist?" · displayed":" · preview"));
@@ -281,12 +289,19 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   }
   function removeDecor(item){
     if(temporary===item.id)temporary=null;
-    if(displayed.get(item.category)===item.id)displayed.delete(item.category);
+    if(displayed.get(item.category)===item.id){requestAction("unequip",item);return;}
     void paintDecor();previewNote.hidden=true;renderUpgrades();
+  }
+  function requestAction(action,item){
+    if(pendingAction)return;
+    const message=action==="buy"?(xp<item.unlock_xp?"Reach "+item.unlock_xp+" XP to unlock "+item.name+".":coins<item.price?"You need "+(item.price-coins)+" more coins.":null):action==="equip"&&!owned.has(item.id)?"Purchase this item before displaying it.":null;
+    if(message||typeof onRoomAction!=="function"){walletStatus.textContent=message||"Wallet connection unavailable. Reopen Sanctuary and retry.";walletStatus.hidden=false;return;}
+    pendingAction=true;walletStatus.textContent="Saving "+item.name+"…";walletStatus.hidden=false;renderUpgrades();
+    try{onRoomAction(action,{item_id:item.id,category:item.category});}catch(error){pendingAction=false;walletStatus.textContent="Could not save. "+String(error?.message||error);renderUpgrades();}
   }
   const upgrades=items.filter(item=>!gallery.some(([id])=>id===item.id));
   const upgradeSection=node("section","sl-upgrade-section");
-  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Preview and display decorations directly on the original lounge. Colour studies preserve the existing rendered material and geometry; no coins are spent."));
+  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Preview any upgrade for free. Purchase with earned coins after reaching the required lifetime XP. Purchased decorations are saved to your room."));
   const search=node("input","sl-weather");search.placeholder="Find an upgrade…";search.setAttribute("aria-label","Search reward catalogue");
   const category=node("select","sl-weather");category.setAttribute("aria-label","Filter reward category");
   const all=node("option","","All categories");all.value="all";category.append(all);
@@ -297,12 +312,20 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const card=node("article","sl-upgrade-card");card.append(node("small","sl-upgrade-category",names[item.category]||item.category),node("h3","",item.name),node("p","",item.description),node("span","sl-upgrade-price",item.price+" coins · "+item.unlock_xp+" XP required"));const actions=node("div","sl-decor-actions");if(supported(item.id)){
       const shown=displayed.get(item.category)===item.id;
       if(finishes[item.id])card.append(node("small","sl-included-note","Photo-based colour preview · existing geometry"));
-      actions.append(button(temporary===item.id?"Previewing":"✧ Preview",()=>showDecor(item,false),"sl-gold-action"),button(shown?"✓ Displayed":"Display",()=>showDecor(item,true),"sl-gold-action"));
-      if(shown||temporary===item.id)actions.append(button(shown?"Remove":"Clear preview",()=>removeDecor(item),"sl-pill"));
+      const preview=button(temporary===item.id?"Previewing":"✧ Preview",()=>showDecor(item,false),"sl-gold-action");preview.disabled=pendingAction;actions.append(preview);
+      if(owned.has(item.id)){
+        const display=button(shown?"✓ Displayed":"Display",()=>showDecor(item,true),"sl-gold-action");display.disabled=pendingAction||shown;actions.append(display);
+        if(shown){const remove=button("Remove",()=>removeDecor(item),"sl-pill");remove.disabled=pendingAction;actions.append(remove);}
+      }else{
+        const unlocked=xp>=item.unlock_xp,affordable=coins>=item.price;
+        const buy=button("◈ Buy · "+item.price,()=>requestAction("buy",item),"sl-gold-action");buy.disabled=pendingAction||!unlocked||!affordable;actions.append(buy);
+        if(!unlocked||!affordable)card.append(node("p","sl-lock-note",!unlocked?"Unlock at "+item.unlock_xp+" XP · "+(item.unlock_xp-xp)+" XP to go":(item.price-coins)+" more coins needed"));
+      }
+      if(temporary===item.id)actions.append(button("Clear preview",()=>{temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"));
     }else actions.append(node("small","sl-included-note","Artwork is not available for this item."));card.append(actions);list.append(card)}
     if(!list.children.length)list.append(node("p","sl-included-note","No matching upgrades."));}
   search.oninput=category.onchange=renderUpgrades;upgradeSection.append(search,category,list);renderUpgrades();collection.append(upgradeSection);
   collection.append(button("Explore furnished lounge",()=>open3D(null),"sl-custom"));
-  room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
-  return {hide(){pause();close(false);},dispose(){disposed=true;paintGeneration++;cancelAnimationFrame(frame);pause();close(false);photos.clear();masks.clear();shell.remove();}};
+  room.append(panel);main.append(room,collection);shell.append(bar,walletBar,main);host.append(shell);void paintDecor();
+  return {show(){if(disposed)return;last=0;void paintDecor();},hide(){pause();close(false);},dispose(){disposed=true;paintGeneration++;cancelAnimationFrame(frame);pause();close(false);photos.clear();masks.clear();shell.remove();}};
 }
