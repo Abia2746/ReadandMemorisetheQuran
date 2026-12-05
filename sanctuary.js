@@ -115,8 +115,10 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}, wallet = 
   touchSurface.onpointerup=touchSurface.onpointercancel=()=>{gesture=null};
   touchSurface.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(1,Math.min(2.5,zoom*(e.deltaY<0?1.12:.9)));paintView()},{passive:false});
   touchSurface.onkeydown=e=>{const directions={ArrowLeft:[8,0],ArrowRight:[-8,0],ArrowUp:[0,8],ArrowDown:[0,-8]};if(directions[e.key]){e.preventDefault();step(...directions[e.key])}};
+  let animationVisible=true;
   function animate(now){
-    if(!shell.isConnected)return;
+    frame=0;
+    if(!animationVisible||!shell.isConnected)return;
     frame=requestAnimationFrame(animate);
     if(document.hidden||reduced||now-last<33)return;last=now;
     const w=rainLayer.clientWidth,h=rainLayer.clientHeight;if(!w||!h||rain==="off")return;
@@ -125,7 +127,8 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}, wallet = 
     const count={drizzle:35,steady:85,storm:160}[rain]||0;
     for(let i=0;i<count;i++){const x=((i*73.71)%w),y=(i*41.7+now*(.12+(i%7)*.025))%h;g.strokeStyle="rgba(190,222,247,"+(.12+(i%5)*.045)+")";g.lineWidth=.6+(i%3)*.3;g.beginPath();g.moveTo(x,y);g.lineTo(x-3,y+8+(i%7)*3);g.stroke()}
   }
-  frame=requestAnimationFrame(animate);
+  function resumeAnimation(){animationVisible=true;last=0;if(!frame)frame=requestAnimationFrame(animate);}
+  function pauseAnimation(){animationVisible=false;if(frame)cancelAnimationFrame(frame);frame=0;}
   function journal(){
     openPanel("Reflection journal");
     const key="muallim:sanctuary:journal:"+profile;
@@ -326,6 +329,6 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}, wallet = 
     if(!list.children.length)list.append(node("p","sl-included-note","No matching upgrades."));}
   search.oninput=category.onchange=renderUpgrades;upgradeSection.append(search,category,list);renderUpgrades();collection.append(upgradeSection);
   collection.append(button("Explore furnished lounge",()=>open3D(null),"sl-custom"));
-  room.append(panel);main.append(room,collection);shell.append(bar,walletBar,main);host.append(shell);void paintDecor();
-  return {show(){if(disposed)return;last=0;void paintDecor();},hide(){pause();close(false);},dispose(){disposed=true;paintGeneration++;cancelAnimationFrame(frame);pause();close(false);photos.clear();masks.clear();shell.remove();}};
+  room.append(panel);main.append(room,collection);shell.append(bar,walletBar,main);host.append(shell);resumeAnimation();void paintDecor();
+  return {show(){if(disposed)return;resumeAnimation();void paintDecor();},hide(){pauseAnimation();pause();close(false);},dispose(){disposed=true;paintGeneration++;pauseAnimation();pause();close(false);photos.clear();masks.clear();shell.remove();}};
 }
