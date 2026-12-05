@@ -99,7 +99,7 @@ def _normalized_arabic(value):
     value = re.sub(r"[ـ\u200c\u200d]", "", value)
     return re.sub(r"\s+", " ", value).strip()
 
-def audit_tafsir_answer(answer, sources):
+def audit_tafsir_answer(answer, sources, verse_texts=()):
     """Remove unsupported Arabic quotation paragraphs before publication.
 
     Conservative fail-closed audit: an Arabic quotation must occur in at least
@@ -108,12 +108,12 @@ def audit_tafsir_answer(answer, sources):
     """
     if not isinstance(answer, str):
         return "", ["Model returned an invalid response."]
-    verified = [_normalized_arabic(s["text"]) for s in sources]
+    verified = [_normalized_arabic(s["text"]) for s in sources if s.get("text")] + [_normalized_arabic(v) for v in verse_texts]
     findings = []
     output = []
     # Split by paragraphs to avoid publishing a questionable Arabic quotation
     # with surrounding scholarly attribution.
-    for paragraph in re.split(r"(\\n\\s*\\n)", answer):
+    for paragraph in re.split(r"(\n\s*\n)", answer):
         if not paragraph.strip():
             output.append(paragraph)
             continue
