@@ -145,6 +145,19 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const preview=button("Inspect",()=>{open3D(item);if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});},"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
     controls.append(price,preview);card.append(info,controls);collection.append(card);
   }
+  const upgrades=items.filter(item=>!gallery.some(([id])=>id===item.id));
+  const upgradeSection=node("section","sl-upgrade-section");
+  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Reward catalogue · separate from the furnished artwork. These upgrades do not change the original picture."));
+  const search=node("input","sl-weather");search.placeholder="Find an upgrade…";search.setAttribute("aria-label","Search reward catalogue");
+  const category=node("select","sl-weather");category.setAttribute("aria-label","Filter reward category");
+  const all=node("option","","All categories");all.value="all";category.append(all);
+  const names={wallpaper:"Wall finishes",rug:"Prayer rugs",floor:"Flooring",shelf:"Libraries",cushion:"Cushions",curtain:"Curtains",pendant:"Lighting",window:"Windows",mihrab:"Prayer niches",ambience:"Atmosphere"};
+  for(const key of new Set(upgrades.map(i=>i.category))){const opt=node("option","",names[key]||key);opt.value=key;category.append(opt)}
+  const list=node("div","sl-upgrade-list");
+  function renderUpgrades(){list.replaceChildren();const q=search.value.trim().toLowerCase();for(const item of upgrades){if(category.value!=="all"&&category.value!==item.category)continue;if(q&&!((item.name+" "+item.description).toLowerCase().includes(q)))continue;
+    const card=node("article","sl-upgrade-card");card.append(node("small","sl-upgrade-category",names[item.category]||item.category),node("h3","",item.name),node("p","",item.description),node("span","sl-upgrade-price",item.price+" coins · "+item.unlock_xp+" XP required"));list.append(card)}
+    if(!list.children.length)list.append(node("p","sl-included-note","No matching upgrades."));}
+  search.oninput=category.onchange=renderUpgrades;upgradeSection.append(search,category,list);renderUpgrades();collection.append(upgradeSection);
   collection.append(button("Explore furnished lounge",()=>open3D(null),"sl-custom"));
   room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
   return {hide(){pause();close(false);},dispose(){cancelAnimationFrame(frame);pause();close(false);shell.remove();}};
