@@ -890,12 +890,23 @@ from cloud_profile import restore_cloud_learning
 if st.session_state.get("am_auth"):
     if ensure_session_valid():
         restore_cloud_learning()
+        session = st.session_state["am_auth"]
+        if not st.session_state.name or st.session_state.name == "Guest":
+            st.session_state.name = session.get("display_name") or "Learner"
         from welcome_email import request_welcome_email, render_welcome
-        request_welcome_email()
         if st.session_state.pop("am_new_login", False):
+            st.session_state["am_show_welcome_for"] = session["user_id"]
+        if st.session_state.get("am_show_welcome_for") == session["user_id"]:
             render_welcome()
+            if st.button("Begin my Qur’an journey", key="am_dismiss_welcome", use_container_width=True):
+                st.session_state.pop("am_show_welcome_for", None)
+                st.rerun()
+        request_welcome_email()
 else:
+    st.session_state.pop("am_show_welcome_for", None)
     st.session_state.setdefault("am_cloud_review_rows", [])
+    if st.session_state.get("am_auth_error"):
+        st.warning(st.session_state.pop("am_auth_error"))
 
 if st.query_params.get("area") == "sanctuary":
     import sanctuary_page
@@ -921,6 +932,8 @@ if home_area == "home":
     learner = html_escape.escape(st.session_state.name or "Learner")
     account_label = "My account" if st.session_state.get("am_auth") else "Sign in"
     due = len(st.session_state.get("am_cloud_review_rows") or [])
+    if st.session_state.get("am_auth"):
+        st.caption("✓ Signed in securely · My account")
     st.markdown("""
 <style>
 .stApp {background:#06231f!important}
@@ -961,7 +974,7 @@ if home_area == "home":
 <a class="recite" href="?area=recite" target="_self">♩ Recite</a>
 <nav class="glass nav"><a href="?area=home" target="_self"><b>⌂</b>Home</a><a href="?area=mushaf" target="_self"><b>▤</b>Mushaf</a><a href="?area=memorise" target="_self"><b>◇</b>Memorise</a><a href="?area=recite" target="_self"><b>♩</b>Tilawa</a><a href="?area=profile" target="_self"><b>◎</b>Profile</a></nav></div>
 """, unsafe_allow_html=True)
-    if not st.session_state.name:
+    if not st.session_state.get("am_auth") and not st.session_state.name:
         if st.button("Continue as guest", use_container_width=True):
             st.session_state.name = "Guest"
             st.rerun()
@@ -1084,7 +1097,7 @@ body:has(.ns-hero) [role="option"]:hover,body:has(.ns-hero) [role="option"][aria
     st.stop()
 
 if home_area in ("mushaf", "memorise", "recite", "review"):
-    if not st.session_state.name:
+    if not st.session_state.get("am_auth") and not st.session_state.name:
         st.session_state.name = "Guest"
     if st.session_state.get("_am_home_last_area") != home_area:
         st.session_state["_am_home_last_area"] = home_area
@@ -1117,8 +1130,6 @@ if st.session_state.get("am_auth") and st.session_state.get("am_cloud_loaded_for
     count = len(st.session_state.get("am_cloud_review_rows") or [])
     st.caption(f"☁ Cloud profile connected · {count} verses in your revision history")
 
-if st.session_state.pop("am_new_login", False):
-    st.success("Welcome to Al-Mu’allim. Your email has been verified and your account is signed in.")
 
 # Pricing remains publicly accessible, without a signed-in user.
 from streamlit_pricing import render_pricing
