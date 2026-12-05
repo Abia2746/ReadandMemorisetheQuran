@@ -126,6 +126,8 @@ export default function(component) {
           button.onclick=()=>sendReview("recall",{ayah,rating});
           actions.appendChild(button);
         }
+        const listenAyah=btn("♫ Listen to this ayah");
+        listenAyah.onclick=()=>playSpecificAyah(ayah-Number(meta.a));actions.appendChild(listenAyah);
         const study=btn("Study this passage again");
         study.onclick=()=>selectTab("read");
         actions.appendChild(study);
@@ -213,8 +215,107 @@ export default function(component) {
   repeatHelp.hidden=repeatControls.hidden;
   audioPanel.appendChild(repeatControls);
   audioPanel.appendChild(repeatHelp);
-  append(sharedAudio,playNow,audioPanel);
-  playNow.onclick=()=>{if(audio.paused){if(playlist.length)audio.play().catch(()=>{playCaption.textContent="Playback unavailable. Try again."})}else audio.pause()};
+  // Reciter repetition is separate from recognition of phrases the sheikh repeats.
+  // A pass means one complete playback (not an additional repetition).
+  function nextReciterPass(mode,count,index,pass,length){
+    if(length<1)return {done:true,index:0,pass:1};
+    const more=pass<count;
+    if(mode==="current")return more?{done:false,index,pass:pass+1}:{done:true,index,pass:1};
+    if(mode==="each"&&more)return {done:false,index,pass:pass+1};
+    if(index+1<length)return {done:false,index:index+1,pass:mode==="range"?pass:1};
+    if(mode==="range"&&more)return {done:false,index:0,pass:pass+1};
+    return {done:true,index:0,pass:1};
+  }
+  let reciterRepeatMode="off",reciterPass=1,reciterRepeatTotal=3,reciterUnlimited=false,reciterDisposed=false;
+  const repeatDrawer=CE("div","am-repeat-drawer");repeatDrawer.hidden=true;
+  const repeatToggle=btn("↻ Repeat verses","am-button am-repeat-toggle");
+  repeatToggle.setAttribute("aria-expanded","false");
+  repeatToggle.onclick=()=>{repeatDrawer.hidden=!repeatDrawer.hidden;repeatToggle.setAttribute("aria-expanded",String(!repeatDrawer.hidden));};
+  const repeatTitle=CE("div","am-repeat-title","REPEAT WITH INTENTION");
+  const repeatModes=CE("div","am-repeat-modes");repeatModes.setAttribute("role","group");repeatModes.setAttribute("aria-label","Repeat mode");
+  const repeatChoices={};
+  const repeatDescription=CE("p","am-repeat-description","");
+  const repeatSettings=CE("div","am-repeat-settings");
+  const repeatNumberLabel=CE("label","am-repeat-count-label","Total plays");
+  const repeatNumber=CE("input","am-repeat-number");repeatNumber.type="number";repeatNumber.min="1";repeatNumber.step="1";repeatNumber.value="3";repeatNumber.inputMode="numeric";repeatNumber.setAttribute("aria-label","Total plays");
+  repeatNumberLabel.appendChild(repeatNumber);
+  const dec=btn("−","am-button am-repeat-step"),inc=btn("+","am-button am-repeat-step");dec.setAttribute("aria-label","Decrease total plays");inc.setAttribute("aria-label","Increase total plays");
+  const forever=btn("∞ Continuous","am-button am-repeat-infinite");forever.setAttribute("aria-pressed","false");
+  const repeatProgress=CE("div","am-repeat-progress");repeatProgress.setAttribute("role","status");repeatProgress.setAttribute("aria-live","polite");
+  const resetRepeat=btn("↺ Restart selection","am-button am-repeat-restart");
+  const repeatStop=btn("■ Stop repeat","am-button am-repeat-stop");
+  const repeatFooter=CE("div","am-repeat-footer");
+  append(repeatSettings,dec,repeatNumberLabel,inc,forever);
+  append(repeatFooter,resetRepeat,repeatStop);
+  append(repeatDrawer,repeatTitle,repeatModes,repeatDescription,repeatSettings,repeatProgress,repeatFooter);
+  const repeatHeader=CE("div","am-player-actions");append(repeatHeader,playNow,repeatToggle);
+  append(sharedAudio,repeatHeader,repeatDrawer,audioPanel);
+  const repeatLimit=()=>reciterUnlimited?Infinity:reciterRepeatTotal;
+  function paintRepeat(){
+    for(const [mode,b] of Object.entries(repeatChoices)){b.classList.toggle("am-on",mode===reciterRepeatMode);b.setAttribute("aria-pressed",String(mode===reciterRepeatMode));}
+    const enabled=reciterRepeatMode!=="off";
+    repeatToggle.classList.toggle("am-on",enabled);
+    repeatToggle.textContent=enabled?"↻ Repeat · "+(reciterRepeatMode==="current"?"Ayah":reciterRepeatMode==="each"?"Each ayah":"Range")+" × "+(reciterUnlimited?"∞":reciterRepeatTotal):"↻ Repeat verses";
+    repeatNumber.value=String(reciterRepeatTotal);repeatNumber.disabled=reciterUnlimited||!enabled;
+    dec.disabled=reciterUnlimited||!enabled||reciterRepeatTotal<=1;inc.disabled=reciterUnlimited||!enabled;
+    forever.disabled=!enabled;forever.classList.toggle("am-on",reciterUnlimited);forever.setAttribute("aria-pressed",String(reciterUnlimited));
+    repeatStop.disabled=!enabled;resetRepeat.disabled=!playlist.length;
+    const current=Number(meta.a)+playingIndex;
+    const rangeText=Number(meta.a)===Number(meta.end)?"Ayah "+meta.a:"Ayahs "+meta.a+"–"+meta.end;
+    repeatDescription.textContent=reciterRepeatMode==="current"?"Repeat the current ayah, then stop.":reciterRepeatMode==="each"?(reciterUnlimited?"Repeat the current ayah continuously; choose Range for continuous whole-passage playback.":"Repeat every ayah before moving to the next.") :reciterRepeatMode==="range"?"Repeat the whole selected passage: "+rangeText+".":"Play the selected passage once.";
+    const status=enabled?(reciterRepeatMode==="range"?"Range":"Ayah "+current)+" · play "+reciterPass+" of "+(reciterUnlimited?"∞":reciterRepeatTotal):rangeText+" · repeat off";
+    if(repeatProgress.textContent!==status)repeatProgress.textContent=status;
+  }
+  function playReciterSafely(message){
+    if(reciterDisposed||!playlist.length)return;
+    audio.play().catch(()=>{if(!reciterDisposed)playCaption.textContent=message||"Playback unavailable. Tap Play to continue."});
+  }
+  function clearReciterHighlight(){
+    stopPlaybackFollow();currentAudioIdx=-1;lastPlaybackUiKey="";
+    stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));
+    wordNodes.forEach(el=>el.classList.remove("am-active","am-ayah-playing"));
+  }
+  function seekReciter(index,play){
+    if(!playlist.length||reciterDisposed)return;
+    clearReciterHighlight();
+    const next=Math.max(0,Math.min(playlist.length-1,index));
+    const same=next===playingIndex;
+    playingIndex=next;
+    if(same){try{audio.currentTime=0}catch(_){}}
+    else audio.src=playlist[next];
+    analyseRepeatBtn.textContent=smartAudioTracks.has(playingIndex)?"✓ Audio analysis ready":"✧ Analyse repeats";
+    paintRepeat();
+    if(play)playReciterSafely();else audio.pause();
+  }
+  function configureRepeat(mode,resetRange=true){
+    const wasPlaying=!audio.paused&&!audio.ended;
+    reciterRepeatMode=mode;reciterPass=1;
+    if(mode==="range"&&resetRange&&playlist.length)seekReciter(0,wasPlaying);
+    paintRepeat();
+  }
+  function changeRepeatTotal(value){
+    const n=Number(value);
+    if(Number.isSafeInteger(n)&&n>=1)reciterRepeatTotal=n;
+    configureRepeat(reciterRepeatMode);
+  }
+  for(const [mode,label] of [["off","Off"],["current","This ayah"],["each","Each ayah"],["range","Selected range"]]){
+    const b=btn(label,"am-button am-repeat-choice");b.disabled=!playlist.length;b.onclick=()=>configureRepeat(mode);repeatChoices[mode]=b;repeatModes.appendChild(b);
+  }
+  repeatNumber.onchange=()=>changeRepeatTotal(repeatNumber.value);
+  dec.onclick=()=>changeRepeatTotal(Math.max(1,reciterRepeatTotal-1));
+  inc.onclick=()=>changeRepeatTotal(reciterRepeatTotal+1);
+  forever.onclick=()=>{reciterUnlimited=!reciterUnlimited;configureRepeat(reciterRepeatMode)};
+  resetRepeat.onclick=()=>{const wasPlaying=!audio.paused&&!audio.ended;reciterPass=1;seekReciter(reciterRepeatMode==="current"?playingIndex:0,wasPlaying)};
+  repeatStop.onclick=()=>{audio.pause();configureRepeat("off",false)};
+  function playSpecificAyah(index){
+    // A deliberate individual-ayah request should not count a partial range
+    // as a complete repeated passage.
+    if(reciterRepeatMode!=="off")reciterRepeatMode="current";
+    reciterPass=1;seekReciter(index,true);
+  }
+  repeatToggle.disabled=!playlist.length;
+  paintRepeat();
+  playNow.onclick=()=>{if(audio.paused){playReciterSafely()}else audio.pause()};
   const micPanel=CE("div","am-panel");
   micPanel.style.marginTop="14px";
   const micTop=CE("div","am-section-top");
@@ -470,8 +571,7 @@ export default function(component) {
     const verseIndex=Math.max(0,Number(w.ayah)-Number(meta.a));
     const url=playlist[verseIndex]||playlist[0];
     if(!url){rescueText.appendChild(CE("div","am-note","No reciter audio available for this verse."));return}
-    audio.pause();audio.src=url;playingIndex=verseIndex;
-    audio.play().catch(()=>{rescueText.appendChild(CE("div","am-note","Tap the audio player to hear this ayah."))});
+    playSpecificAyah(verseIndex);
     rescueText.appendChild(CE("div","am-note","Playing the selected ayah; repeat the displayed phrase."));
   };
   correctButton.onclick=()=>{
@@ -662,9 +762,7 @@ export default function(component) {
     hear.onclick=()=>{
       const idx=Number(w.ayah)-Number(meta.a);
       if(idx<0||idx>=playlist.length)return;
-      playingIndex=idx;currentAudioIdx=-1;audio.src=playlist[idx];
-      showPlaybackPosition();
-      audio.play().catch(()=>setStatus("Audio playback did not start. Use the player controls.","error"));
+      playSpecificAyah(idx);
     };
     const close=btn("Close");close.onclick=()=>{detail.hidden=true};
     append(actions,hear,close);detail.appendChild(actions);
@@ -1090,23 +1188,15 @@ export default function(component) {
     }
   };
   audio.onended=()=>{
-    stopPlaybackFollow();
-    playingIndex++;
-    currentAudioIdx=-1;
-    lastPlaybackUiKey="";
-    if(playingIndex<playlist.length){
-      audio.src=playlist[playingIndex];
-      analyseRepeatBtn.textContent=smartAudioTracks.has(playingIndex)
-        ?"✓ Audio analysis ready":"✧ Analyse repeats";
-      audio.play().catch(()=>{playCaption.textContent="Tap Play to continue to the next ayah."});
-    }else{
-      playingIndex=0;
-      playCaption.textContent="Reciter passage finished.";
-      wordNodes.forEach(el=>{
-        el.classList.remove("am-active");
-        el.classList.remove("am-ayah-playing");
-      });
-      if(playlist.length)audio.src=playlist[0];
+    if(reciterDisposed||!playlist.length)return;
+    if(live||recitation.querySelector(".nurani-live,.nurani-starting")){clearReciterHighlight();return;}
+    const next=nextReciterPass(reciterRepeatMode,repeatLimit(),playingIndex,reciterPass,playlist.length);
+    reciterPass=next.pass;
+    seekReciter(next.index,!next.done);
+    if(next.done){
+      playNow.textContent="▶ Play reciter";
+      playCaption.textContent=reciterRepeatMode==="off"?"Reciter passage finished.":"Repeat practice completed · "+(reciterRepeatMode==="current"?"ayah":"selected passage")+" × "+reciterRepeatTotal+".";
+      repeatProgress.textContent="Completed · "+(reciterRepeatMode==="off"?"one passage":reciterRepeatTotal+" plays"+(reciterRepeatMode==="each"?" per ayah":""));
     }
   };
   function updateMeter(analyser,stopAt) {
@@ -1889,6 +1979,7 @@ export default function(component) {
     Promise.resolve().then(()=>{if(!live&&!starting)void micButton.onclick()});
   }
   return ()=>{
+    reciterDisposed=true;audio.onended=null;
     document.removeEventListener("visibilitychange",resumeVisiblePlayback);
     disposeRecitation?.();
     clearTimeout(revealTimer);
