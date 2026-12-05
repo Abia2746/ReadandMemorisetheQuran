@@ -1174,6 +1174,7 @@ export default function(component) {
   const resumeVisiblePlayback=()=>{if(!document.hidden&&!audio.paused&&!audio.ended){repaintPlayback();if(playbackFrame===null)playbackFrame=requestAnimationFrame(playbackFollowFrame);}};
   document.addEventListener("visibilitychange",resumeVisiblePlayback);
   audio.onplay=async()=>{
+    paintRepeat();
     playNow.textContent="Ⅱ Pause reciter";
     stopVowelPlayback();
     if(live)await stopLive();
