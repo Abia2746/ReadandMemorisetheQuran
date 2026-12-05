@@ -58,3 +58,6 @@
 .sl-decor-mihrab{left:78%;top:23%;width:17%;height:50%;border:6px double #D4AF6A;border-radius:50% 50% 3px 3px;background:linear-gradient(130deg,#d9e3da,#8ca99a,#F5EAD0);display:grid;place-items:center}.sl-decor-mihrab i{color:#A8862E;font-size:30px}
 .sl-decor-window{inset:12% 27% 26% 30%;background:linear-gradient(130deg,#b7d9e82b,transparent);border-radius:48% 48% 0 0}.sl-decor-ambience{inset:0;background:radial-gradient(ellipse at 80% 75%,#ffc56844,transparent 55%),#120e2033;mix-blend-mode:screen;animation:sl-river 3s infinite alternate}
 .sl-decor-note{position:absolute;top:3%;left:3%;right:3%;z-index:4;display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px;background:#082a27ed;border:1px solid #D4AF6A88;border-radius:16px;font:12px system-ui;color:#F5EAD0}.sl-decor-note span{flex:1;min-width:120px}
+
+/* Rendered scene preset retains natural image proportions. */
+.sl-approved-render{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}.sl-original-stage{inset:0 0 9%;}.sl-upgrade-section input[type=file]{font:12px system-ui;color:#F5EAD0;max-width:100%;padding:8px}.sl-upgrade-section input[type=file]::file-selector-button{background:linear-gradient(180deg,#FFF2C6,#C9A227);border:1px solid #F5E0A0;border-radius:20px;padding:8px;color:#0B2E28;font-weight:700}
