@@ -80,7 +80,7 @@ def request_magic_link(email, create_account=True):
         raise ValueError("Please allow the email request limit to reset before asking for another link.")
     # The Supabase link redirects only to the configured app origin.
     _post("otp", {"email": email, "create_user": bool(create_account)},
-          params={"redirect_to": "https://readandmemorisethequran-9uvtv8lpn9ozytdqtk6ceh.streamlit.app/"})
+          params={"redirect_to": APP_REDIRECT_URL})
     st.session_state["am_auth_retry_after"] = now + 90
     return email
 
@@ -225,6 +225,70 @@ def save_review_progress(surah_number, ayah_numbers):
         st.session_state["am_cloud_loaded_for"] = None
     return True
 
+
+APP_REDIRECT_URL = "https://readandmemorisethequran-9uvtv8lpn9ozytdqtk6ceh.streamlit.app/"
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _google_enabled(url, key):
+    """Check the public provider status without accessing any private credentials."""
+    try:
+        response = requests.get(url + "/auth/v1/settings",
+                                headers={"apikey": key}, timeout=5)
+        if response.status_code == 200:
+            return response.json().get("external", {}).get("google") is True
+    except (requests.RequestException, ValueError, AttributeError):
+        pass
+    return False
+
+GOOGLE_SIGNIN_JS = r"""
+export default function({parentElement, data}) {
+  const button = parentElement.querySelector("#am-google-signin");
+  const message = parentElement.querySelector("#am-google-message");
+  if (!button || !message) return;
+  button.disabled = !data.enabled;
+  message.textContent = data.enabled ? "" : "Google sign-in is being activated. Email and guest access remain available.";
+  button.onclick = async () => {
+    if (!data.enabled) return;
+    button.disabled = true;
+    message.textContent = "Connecting securely to Google…";
+    try {
+      const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+      const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+      const url = new URL(data.authorize);
+      url.searchParams.set("provider", "google");
+      url.searchParams.set("redirect_to", data.redirect);
+      url.searchParams.set("code_challenge", challenge);
+      url.searchParams.set("code_challenge_method", "s256");
+      url.searchParams.set("prompt", "select_account");
+      sessionStorage.setItem("al-muallim.google-pkce.v1", verifier);
+      window.location.assign(url.href);
+    } catch {
+      message.textContent = "Google sign-in could not start. Please try again in this browser.";
+      button.disabled = false;
+    }
+  };
+}
+"""
+
+GOOGLE_SIGNIN_HTML = """
+<div style="padding:4px 0 8px;text-align:center">
+<button id="am-google-signin" type="button" disabled style="width:100%;min-height:54px;border:1px solid #D4AF6A;border-radius:13px;background:#F7F0DD;color:#0B2E25;font:600 16px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer">
+<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.7-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.2 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3C9.1 39.5 16 44 24 44z"/><path fill="#FBBC05" d="M12.6 27.6c-.4-1.2-.6-2.4-.6-3.6s.2-2.5.6-3.6v-5.3H5.8C4.5 17.8 4 20.8 4 24s.5 6.2 1.8 8.9z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6 29.5 4 24 4 16 4 9.1 8.9 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12z"/></svg>
+Continue with Google</button>
+<p id="am-google-message" role="status" aria-live="polite" style="font:12px system-ui;color:#BAA98A;margin:8px 0"></p></div>
+"""
+
+def render_google_signin():
+    url, key = _settings()
+    component = st.components.v2.component("am_google_signin_pkce_v1",
+        html=GOOGLE_SIGNIN_HTML, js=GOOGLE_SIGNIN_JS)
+    component(key="am_google_primary", data={
+        "enabled": _google_enabled(url, key),
+        "authorize": url + "/auth/v1/authorize",
+        "redirect": APP_REDIRECT_URL,
+    })
+
 def render_account():
     st.markdown("""
 <style>
@@ -306,76 +370,83 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
     if st.session_state.get("am_auth_error"):
         st.warning(st.session_state.pop("am_auth_error"))
 
-    mode = st.segmented_control(
-        "Account mode", options=["Sign in", "Create account"],
-        default="Sign in", key="am_account_mode",
-        label_visibility="collapsed", width="stretch",
-    )
-    if not mode:
-        mode = "Sign in"
-    st.markdown(
-        "<div class='am-auth-note'>" +
-        ("Welcome back. We'll send a secure sign-in link to your email."
-         if mode == "Sign in" else
-         "Create a free account to keep your Qur’an progress together.") +
-        "</div>", unsafe_allow_html=True,
-    )
+    st.caption("Recommended · Sign in or create your account in one secure step.")
+    render_google_signin()
+    if st.button("Explore as a guest", key="am_auth_guest", use_container_width=True):
+        st.query_params["area"] = "home"
+        st.rerun()
+    with st.expander("Continue with email instead",
+                     expanded=bool(st.session_state.get("am_pending_email"))):
+        mode = st.segmented_control(
+            "Account mode", options=["Sign in", "Create account"],
+            default="Sign in", key="am_account_mode",
+            label_visibility="collapsed", width="stretch",
+        )
+        if not mode:
+            mode = "Sign in"
+        st.markdown(
+            "<div class='am-auth-note'>" +
+            ("Welcome back. We'll send a secure sign-in link to your email."
+             if mode == "Sign in" else
+             "Create a free account to keep your Qur’an progress together.") +
+            "</div>", unsafe_allow_html=True,
+        )
 
-    if st.session_state.get("am_pending_email") and st.session_state.get("am_pending_mode") == mode:
-        st.markdown("""
-<div class="am-auth-letter"><div class="am-auth-seal" aria-hidden="true">✧</div>
-<div class="am-auth-overline">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
-<h2>A beautiful beginning</h2>
-<p>May Allah bless your journey with the Qur’an, make its words easy to remember, and grant you understanding and steadfastness.</p>
-<p>One ayah, one sincere intention, one small step at a time.</p>
-<div class="am-auth-next"><b>Check your inbox</b><br>We have requested your secure sign-in email. Open the newest message and use its link, or enter its code below.</div></div>
-""", unsafe_allow_html=True)
-        if st.button("Request a fresh link or change email", key="am_switch_email",
-                     use_container_width=True):
-            st.session_state.pop("am_pending_email", None)
-            st.session_state.pop("am_pending_mode", None)
-            st.rerun()
-        st.caption("If no email arrives, check Spam/Junk. Sending is rate-limited; "
-                   "please do not repeatedly tap the request button.")
-        st.markdown("**Enter the verification code**")
-        st.caption("If your email includes a six-digit code, enter it here instead "
-                   "of opening the confirmation link. If the email only has a link, "
-                   "use that link; code login needs the Supabase email template "
-                   "to include its OTP token.")
-        with st.form("am_verify_otp"):
-            otp = st.text_input(
-                "Email verification code", max_chars=8,
-                placeholder="6-digit code",
-                key="am_email_otp_input",
-            )
-            verify = st.form_submit_button(
-                "Verify and sign in", use_container_width=True, type="primary")
-        if verify:
-            try:
-                verify_email_code(st.session_state["am_pending_email"], otp)
+        if st.session_state.get("am_pending_email") and st.session_state.get("am_pending_mode") == mode:
+            st.markdown("""
+    <div class="am-auth-letter"><div class="am-auth-seal" aria-hidden="true">✧</div>
+    <div class="am-auth-overline">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+    <h2>A beautiful beginning</h2>
+    <p>May Allah bless your journey with the Qur’an, make its words easy to remember, and grant you understanding and steadfastness.</p>
+    <p>One ayah, one sincere intention, one small step at a time.</p>
+    <div class="am-auth-next"><b>Check your inbox</b><br>We have requested your secure sign-in email. Open the newest message and use its link, or enter its code below.</div></div>
+    """, unsafe_allow_html=True)
+            if st.button("Request a fresh link or change email", key="am_switch_email",
+                         use_container_width=True):
+                st.session_state.pop("am_pending_email", None)
+                st.session_state.pop("am_pending_mode", None)
                 st.rerun()
-            except ValueError as exc:
-                st.error(str(exc))
-            except (requests.RequestException, RuntimeError):
-                st.error("Verification is temporarily unavailable. Please try again later.")
-    else:
-        with st.form("am_magic_link_request"):
-            email = st.text_input("Email address", placeholder="name@example.com", key="am_auth_email")
-            send = st.form_submit_button("Continue with email", use_container_width=True, type="primary")
-        if send:
-            try:
-                st.session_state["am_pending_email"] = request_magic_link(
-                    email, create_account=(mode == "Create account"))
-                st.session_state["am_pending_mode"] = mode
-                st.rerun()
-            except ValueError as exc:
-                st.error(str(exc))
-            except (requests.RequestException, RuntimeError):
-                st.error("The email service is temporarily unavailable. Please try again later.")
+            st.caption("If no email arrives, check Spam/Junk. Sending is rate-limited; "
+                       "please do not repeatedly tap the request button.")
+            st.markdown("**Enter the verification code**")
+            st.caption("If your email includes a six-digit code, enter it here instead "
+                       "of opening the confirmation link. If the email only has a link, "
+                       "use that link; code login needs the Supabase email template "
+                       "to include its OTP token.")
+            with st.form("am_verify_otp"):
+                otp = st.text_input(
+                    "Email verification code", max_chars=8,
+                    placeholder="6-digit code",
+                    key="am_email_otp_input",
+                )
+                verify = st.form_submit_button(
+                    "Verify and sign in", use_container_width=True, type="primary")
+            if verify:
+                try:
+                    verify_email_code(st.session_state["am_pending_email"], otp)
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+                except (requests.RequestException, RuntimeError):
+                    st.error("Verification is temporarily unavailable. Please try again later.")
+        else:
+            with st.form("am_magic_link_request"):
+                email = st.text_input("Email address", placeholder="name@example.com", key="am_auth_email")
+                send = st.form_submit_button("Continue with email", use_container_width=True, type="primary")
+            if send:
+                try:
+                    st.session_state["am_pending_email"] = request_magic_link(
+                        email, create_account=(mode == "Create account"))
+                    st.session_state["am_pending_mode"] = mode
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+                except (requests.RequestException, RuntimeError):
+                    st.error("The email service is temporarily unavailable. Please try again later.")
 
     st.markdown("""<div class="am-auth-guide"><div class="am-auth-overline">YOUR FIRST STEPS</div><h3>One ayah at a time</h3><div><b>01 · Read &amp; listen</b><span>Choose a surah and follow your reciter.</span></div><div><b>02 · Memorise</b><span>Repeat ayahs, hide the text and practise reciting.</span></div><div><b>03 · Understand &amp; review</b><span>Explore meanings, practise words and revisit passages.</span></div><div><b>04 · My Journey</b><span>Set your Hifdh goal and follow your revision calendar.</span></div><div><b>05 · Sanctuary</b><span>Use earned coins to personalise your quiet space.</span></div></div>""", unsafe_allow_html=True)
     st.markdown(
-        "<div class='am-auth-note'>No password required · One-time secure email link"
+        "<div class='am-auth-note'>No password required · Secure Google or email sign-in"
         "<br>Qur’an reading remains free without an account.</div>",
         unsafe_allow_html=True,
     )
