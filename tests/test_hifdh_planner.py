@@ -113,6 +113,51 @@ class PlannerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.save(time="29:59")
 
+    def test_inventory_overlap_and_whole_quran_arithmetic(self):
+        self.save(goal="whole",months=24)
+        name="A learning profile"
+        planner.add_inventory(name,2,1,50,"steady")
+        planner.add_inventory(name,2,25,64,"weak")
+        planner.add_inventory(name,112,1,4,"strong")
+        data=planner.get_state(name)
+        self.assertEqual(data["total_memorised"],68)
+        self.assertEqual(data["left"],6168)
+        self.assertEqual(data["required_ayahs_per_day"],-(-6168//data["days_left"]))
+        self.assertEqual(data["inventory"][0]["to"],64)
+        self.assertEqual(len(data["calendar_days"]),90)
+        self.assertEqual(data["done"],68)
+
+    def test_failed_recall_returns_to_next_day_and_success_expands(self):
+        name="A learning profile"
+        self.save()
+        day=dt.date(2026,11,19)
+        planner.add_inventory(name,112,1,1,"weak",day=day)
+        self.assertTrue(planner.review_range(name,112,1,1,"recalled",day=day)["ok"])
+        self.assertEqual(planner.verse_reviews(name)[0]["due"],"2026-11-22")
+        self.assertTrue(planner.review_range(name,112,1,1,"prompt",day=day+dt.timedelta(days=3))["ok"])
+        self.assertEqual(planner.verse_reviews(name)[0]["due"],"2026-11-23")
+        self.assertFalse(planner.review_range(name,112,1,1,"recalled",day=day+dt.timedelta(days=3))["ok"])
+
+    def test_forecast_does_not_mutate_actual_progress_and_keeps_other_surahs(self):
+        self.save(goal="surah",surah=112)
+        name="A learning profile"
+        planner.add_inventory(name,2,1,2,"weak")
+        data=planner.get_state(name)
+        self.assertEqual(data["done"],0)
+        self.assertEqual(data["sabqi_ranges"][0]["surah"],2)
+        self.assertTrue(any(x["new_count"] for x in data["calendar_days"]))
+        self.assertEqual(planner.get_state(name)["total_memorised"],2)
+
+    def test_revision_backlog_reduces_new_work_and_respects_budget(self):
+        name="A learning profile"
+        self.save(goal="whole",months=24,minutes=20,new_pace=5,review_minutes=5,review_seconds=60)
+        planner.add_inventory(name,2,1,60,"weak")
+        data=planner.get_state(name)
+        self.assertTrue(data["revision_priority"])
+        self.assertEqual(data["review_capacity"],5)
+        self.assertLessEqual(data["recommended_ayahs"],2)
+        self.assertEqual(data["unplanned_reviews"],55)
+
     def test_calendar_alarms_do_not_expose_name(self):
         self.save()
         ics=planner.build_calendar("A learning profile",horizon_days=14)
