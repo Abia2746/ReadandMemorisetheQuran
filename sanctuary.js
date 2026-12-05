@@ -145,36 +145,37 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const preview=button("Inspect",()=>{open3D(item);if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});},"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
     controls.append(price,preview);card.append(info,controls);collection.append(card);
   }
-  // Reversible visual concept overlays, not purchases or 3D assets.
-  const decorLayer=node("div","sl-decor-layer");stage.append(decorLayer);
+  // Photograph-based room preset: never place flat CSS furniture over the scene.
   const displayed=new Map();
-  let temporary=null;
+  const preset=node("img","sl-approved-render");preset.alt="Photorealistic furnished Blue Hour lounge";preset.hidden=true;stage.insertBefore(preset,rainLayer);
+  const presetKey="muallim:sanctuary:approved-render:v1";
+  let presetData="",previewing=false;
   const previewNote=node("div","sl-decor-note");previewNote.hidden=true;room.append(previewNote);
-  const palettes={wallpaper_sage:"#7da892",wallpaper_almond:"#e5d8b8",wallpaper_midnight:"#263b68",rug_rose:"#b96e89",rug_ivory:"#eee6cf",rug_midnight:"#263c6f",floor_marble:"#e5e5dd",floor_onyx:"#18272b",floor_travertine:"#d2c2a0"};
-  function makeDecor(item){
-    const e=node("div","sl-decor sl-decor-"+item.category);e.dataset.item=item.id;
-    if(palettes[item.id])e.style.setProperty("--decor-color",palettes[item.id]);
-    if(item.category==="rug"){e.innerHTML='<span class="sl-rug-star">✵</span>';}
-    if(item.category==="shelf"){for(let j=0;j<4;j++){const row=node("div","sl-book-row");for(let k=0;k<8;k++){const book=node("i","");book.style.height=(60+(k*17+j*11)%40)+"%";row.append(book)}e.append(row)}}
-    if(item.category==="cushion")for(let j=0;j<3;j++)e.append(node("i",""));
-    if(item.category==="curtain")e.append(node("i",""),node("i",""));
-    if(item.category==="pendant")e.append(node("i",""),node("b","","✧"));
-    if(item.category==="mihrab")e.append(node("i","","✧"));
-    return e;
+  const presetItems=new Set(["shelf_walnut","curtains_linen","pendant_moon"]);
+  function setPreset(active){
+    preset.hidden=!active;original.hidden=active;
+    if(active)preset.src=presetData;
+    resetView();
   }
   function showDecor(item,persist){
-    resetView();controls.hidden=true;
-    if(temporary){temporary.remove();temporary=null}
-    if(persist){displayed.get(item.category)?.remove();const e=makeDecor(item);displayed.set(item.category,e);decorLayer.append(e)}
-    else{temporary=makeDecor(item);decorLayer.append(temporary)}
-    if(item.category==="window"){rain="storm";weather.value=rain;rainLayer.hidden=false}
-    previewNote.replaceChildren(node("span","",item.name+(persist?" · displayed in this session":" · temporary visual preview")),button("Clear preview",()=>{temporary?.remove();temporary=null;previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Reset decorations",()=>{temporary?.remove();temporary=null;for(const e of displayed.values())e.remove();displayed.clear();previewNote.hidden=true;rain="steady";weather.value=rain;rainLayer.hidden=false;renderUpgrades()},"sl-pill"));
+    if(item.category==="window"){rain="storm";weather.value=rain;rainLayer.hidden=false;return}
+    if(item.category==="ambience"){lanternGlow.style.opacity=".95";return}
+    if(!presetItems.has(item.id)||!presetData){previewNote.replaceChildren(node("span","","A matching rendered asset is not installed for "+item.name+". No flat placeholder will be displayed."),button("Close",()=>previewNote.hidden=true,"sl-pill"));previewNote.hidden=false;return}
+    setPreset(true);previewing=!persist;
+    if(persist){for(const id of presetItems)displayed.set(id,true)}
+    previewNote.replaceChildren(node("span","","Rendered interior bundle · "+(persist?"displayed":"preview")),button("Clear preview",()=>{previewing=false;setPreset(displayed.size>0);previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Restore original",()=>{displayed.clear();previewing=false;setPreset(false);previewNote.hidden=true;renderUpgrades()},"sl-pill"));
     previewNote.hidden=false;renderUpgrades();
-    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
   }
+  const install=node("input","sl-weather");install.type="file";install.accept="image/webp,image/png,image/jpeg";install.setAttribute("aria-label","Install approved Sanctuary room artwork");
+  const installStatus=node("p","sl-included-note","Install the cropped approved room artwork once on this device.");
+  function loadArtwork(data){
+    const image=new Image();image.onload=()=>{presetData=data;installStatus.textContent="Rendered interior installed. Preview or display the room bundle.";setPreset(true);renderUpgrades()};image.onerror=()=>{installStatus.textContent="Image could not be decoded."};image.src=data;
+  }
+  try{const saved=localStorage.getItem(presetKey);if(saved)loadArtwork(saved)}catch{}
+  install.onchange=()=>{const f=install.files?.[0];if(!f)return;if(f.size>4000000){installStatus.textContent="Choose an image under 4 MB.";return}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);loadArtwork(data);try{localStorage.setItem(presetKey,data)}catch{installStatus.textContent="Storage unavailable; artwork lasts for this session."}};reader.readAsDataURL(f)};
   const upgrades=items.filter(item=>!gallery.some(([id])=>id===item.id));
   const upgradeSection=node("section","sl-upgrade-section");
-  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Try decorative visual overlays for free. Display keeps them visible during this session; no coins are spent."));
+  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Photorealistic room bundle and atmosphere controls. Other furnishings require separate rendered assets."));
   const search=node("input","sl-weather");search.placeholder="Find an upgrade…";search.setAttribute("aria-label","Search reward catalogue");
   const category=node("select","sl-weather");category.setAttribute("aria-label","Filter reward category");
   const all=node("option","","All categories");all.value="all";category.append(all);
@@ -182,9 +183,9 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   for(const key of new Set(upgrades.map(i=>i.category))){const opt=node("option","",names[key]||key);opt.value=key;category.append(opt)}
   const list=node("div","sl-upgrade-list");
   function renderUpgrades(){list.replaceChildren();const q=search.value.trim().toLowerCase();for(const item of upgrades){if(category.value!=="all"&&category.value!==item.category)continue;if(q&&!((item.name+" "+item.description).toLowerCase().includes(q)))continue;
-    const card=node("article","sl-upgrade-card");card.append(node("small","sl-upgrade-category",names[item.category]||item.category),node("h3","",item.name),node("p","",item.description),node("span","sl-upgrade-price",item.price+" coins · "+item.unlock_xp+" XP required"));const actions=node("div","sl-decor-actions");actions.append(button("✧ Preview",()=>showDecor(item,false),"sl-gold-action"),button(displayed.get(item.category)?.dataset.item===item.id?"✓ Displayed":"Display",()=>showDecor(item,true),"sl-gold-action"));card.append(actions);list.append(card)}
+    const card=node("article","sl-upgrade-card");card.append(node("small","sl-upgrade-category",names[item.category]||item.category),node("h3","",item.name),node("p","",item.description),node("span","sl-upgrade-price",item.price+" coins · "+item.unlock_xp+" XP required"));const actions=node("div","sl-decor-actions");if(presetItems.has(item.id)||item.category==="window"||item.category==="ambience"){actions.append(button("✧ Preview",()=>showDecor(item,false),"sl-gold-action"),button(displayed.has(item.id)?"✓ Displayed":"Display",()=>showDecor(item,true),"sl-gold-action"));}else actions.append(node("small","sl-included-note","Matching artwork not installed"));card.append(actions);list.append(card)}
     if(!list.children.length)list.append(node("p","sl-included-note","No matching upgrades."));}
-  search.oninput=category.onchange=renderUpgrades;upgradeSection.append(search,category,list);renderUpgrades();collection.append(upgradeSection);
+  search.oninput=category.onchange=renderUpgrades;upgradeSection.append(installStatus,install,search,category,list);renderUpgrades();collection.append(upgradeSection);
   collection.append(button("Explore furnished lounge",()=>open3D(null),"sl-custom"));
   room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
   return {hide(){pause();close(false);},dispose(){cancelAnimationFrame(frame);pause();close(false);shell.remove();}};
