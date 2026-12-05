@@ -5,6 +5,7 @@ replaced with HttpOnly cookie sessions before taking real payments.
 Supabase Auth validates every received token before the browser persists it.
 Do not log email callback fragments or bearer/refresh tokens.
 """
+import re
 import requests
 import streamlit as st
 
@@ -17,6 +18,7 @@ export default function({setTriggerValue, data}) {
   try {
     if (clear) {
       localStorage.removeItem(key);
+      sessionStorage.removeItem("al-muallim.google-pkce.v1");
       window.__amRestoreAttempted = null;
       if (!window.__amClearAcknowledged) {
         window.__amClearAcknowledged = true;
@@ -32,6 +34,22 @@ export default function({setTriggerValue, data}) {
         refresh_token: active.refresh_token
       });
       if (saved !== next) localStorage.setItem(key, next);
+    }
+    // OAuth PKCE callback: only exchange a code with this tab's verifier.
+    const pkceKey = "al-muallim.google-pkce.v1";
+    const current = new URL(window.location.href);
+    const code = current.searchParams.get("code");
+    if (code || (current.searchParams.has("error") && sessionStorage.getItem(pkceKey))) {
+      const verifier = sessionStorage.getItem(pkceKey);
+      sessionStorage.removeItem(pkceKey);
+      for (const name of ["code", "error", "error_code", "error_description"]) current.searchParams.delete(name);
+      window.history.replaceState(null, "", current.pathname + current.search + current.hash);
+      if (!active && code && verifier && /^[A-Za-z0-9_-]{43}$/.test(verifier)) {
+        setTriggerValue("oauth_code", {code, verifier});
+      } else if (!active) {
+        setTriggerValue("auth_error", "oauth_failed");
+      }
+      return;
     }
     // The Supabase verification URL returns token details in its fragment.
     // Components v2 run in the same document, not a cross-origin iframe.
@@ -110,6 +128,26 @@ def _verify_credentials(access, refresh):
             "user_id": user["id"], "email": user.get("email", "")}
 
 
+def _exchange_google_code(payload):
+    """Exchange a one-use OAuth code, then verify the Supabase identity."""
+    from supabase_auth import _settings
+    code, verifier = payload.get("code"), payload.get("verifier")
+    if not isinstance(code, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,512}", code):
+        return None
+    if not isinstance(verifier, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", verifier):
+        return None
+    url, key = _settings()
+    response = requests.post(
+        url + "/auth/v1/token", params={"grant_type": "pkce"},
+        headers={"apikey": key, "Content-Type": "application/json"},
+        json={"auth_code": code, "code_verifier": verifier}, timeout=15,
+    )
+    if response.status_code != 200:
+        return None
+    tokens = response.json()
+    return _verify_credentials(tokens.get("access_token"), tokens.get("refresh_token"))
+
+
 def accept_magic_link_tokens():
     """Accept email callback and saved sessions; fail closed on bad credentials."""
     from supabase_auth import _settings
@@ -131,6 +169,7 @@ def accept_magic_link_tokens():
             "clear": clear,
         },
         on_tokens_change=lambda: None,
+        on_oauth_code_change=lambda: None,
         on_auth_error_change=lambda: None,
         on_storage_cleared_change=lambda: None,
     )
@@ -144,17 +183,21 @@ def accept_magic_link_tokens():
         st.session_state["am_auth_error"] = (
             "This email link has expired or was already used. Please request a new one."
             if result.auth_error == "expired"
-            else "The confirmation link could not be completed. Request a fresh email."
+            else "Sign-in could not be completed. Please return to your account and try again."
         )
         st.session_state["am_auth_clear_storage"] = True
         return
+    oauth = result.oauth_code
     payload = result.tokens
-    if not isinstance(payload, dict):
+    if not isinstance(oauth, dict) and not isinstance(payload, dict):
         return
     try:
-        verified = _verify_credentials(
-            payload.get("access_token"), payload.get("refresh_token")
-        )
+        if isinstance(oauth, dict):
+            verified = _exchange_google_code(oauth)
+        else:
+            verified = _verify_credentials(
+                payload.get("access_token"), payload.get("refresh_token")
+            )
     except (requests.RequestException, RuntimeError, ValueError):
         st.session_state["am_auth_error"] = (
             "Could not reach the login service. Please try again."
@@ -167,7 +210,10 @@ def accept_magic_link_tokens():
         st.session_state["am_auth_clear_storage"] = True
         return
     st.session_state["am_auth"] = verified
+    st.session_state["am_auth_signout"] = False
+    st.session_state["am_auth_clear_storage"] = False
     st.session_state["am_cloud_loaded_for"] = None
     st.session_state["am_new_login"] = True
     st.session_state.pop("am_pending_email", None)
+    st.session_state.pop("am_pending_mode", None)
     st.session_state.pop("am_auth_error", None)
