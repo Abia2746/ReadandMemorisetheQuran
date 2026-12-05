@@ -70,3 +70,11 @@
 .sl-upgrade-card .sl-included-note{display:block;margin:7px 0}
 .sl-decor-actions .sl-pill{flex-basis:100%}
 @media(prefers-reduced-motion:reduce){.sl-original-stage.sl-evening-light::after{animation:none}}
+
+/* Keep the architectural crop at its native aspect ratio even when the catalogue scrolls. */
+.sl-shell{container-type:inline-size}
+.sl-grid{align-items:start}
+.sl-scene{min-height:0;align-self:start;aspect-ratio:1585/995}
+.sl-collection{max-height:min(950px,85vh,calc(70cqw * .62776));overflow-y:auto}
+.sl-original-stage .sl-photo-decoration[data-decor-id="mihrab_marble"]{transform:perspective(420px) rotateY(-12deg)!important;transform-origin:right center;filter:drop-shadow(-3px 4px 5px #03100ccc)}
+@media(max-width:760px){.sl-scene{aspect-ratio:1585/995;min-height:0}.sl-collection{max-height:none;overflow:visible}}
