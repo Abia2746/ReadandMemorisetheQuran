@@ -15,6 +15,13 @@ import streamlit as st
 from live_auth import configured_api_key, issue_live_token
 from prayer_room import get_room_state, earn, earn_recording_review, buy, equip, unequip
 from prayer_clock import room_prayer_times, CITIES
+# Streamlit can retain imported planner modules across source hot reloads.
+import importlib
+import hifdh_planner as _planner
+_planner_revision = Path(_planner.__file__).stat().st_mtime_ns
+if getattr(_planner, "_LOADED_SOURCE_MTIME", None) != _planner_revision:
+    importlib.reload(_planner)
+    _planner._LOADED_SOURCE_MTIME = _planner_revision
 from hifdh_planner import get_state as hifdh_state, save_plan as hifdh_save, finish_today as hifdh_finish, build_calendar as hifdh_calendar
 
 from recording_bundle import load_recording_bundle
