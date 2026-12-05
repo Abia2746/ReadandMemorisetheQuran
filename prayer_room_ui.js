@@ -485,17 +485,17 @@ function attachPrayerRoom(component, D, ui){
   const galleryHost=CE("div","am-lounge-entry");
   stage.appendChild(galleryHost);
   galleryHost.hidden=true;
-  let customizing=Boolean(D.openCustomizer);
+  let customizing=false;
   const galleryView=mountSanctuary(galleryHost,itemList,target=>{
     if(target==="customize"){customizing=true;showRoom(true);}
     else onNavigate(target);
-  },D.journalProfile||D.recordingProfile,equipped);
+  },D.journalProfile||D.recordingProfile,equipped,wallet,(action,values)=>send(action,values,"room"),D.roomMessage||"");
   const backToCollection=btn("← Sanctuary Lounge","am-room-pill");
   intro.appendChild(backToCollection);
   backToCollection.onclick=()=>{customizing=false;showRoom(true);};
   function showRoom(visible){
     galleryHost.hidden=!visible||customizing;
-    if(galleryHost.hidden)galleryView.hide();
+    if(galleryHost.hidden)galleryView.hide();else galleryView.show();
     active=visible&&customizing;
     page.hidden=!active;
     if(!active){controller?.stop();stopRainSound();stopMoodRefresh();return;}
