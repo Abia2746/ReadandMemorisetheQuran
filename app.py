@@ -727,12 +727,35 @@ def ask_teacher_scholar(query, surah, start_ayah, end_ayah, language="en"):
             resp = requests.post(url, headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, timeout=20)
             if resp.status_code == 200:
                 answer = "".join(p.get("text", "") for p in resp.json()["candidates"][0]["content"]["parts"])
-                answer, audit_findings = audit_tafsir_answer(answer, sources)
-
-                if audit_findings:
-                    answer += "\\n\\n### Citation audit\\n" + "\\n".join(
-                        "- " + finding for finding in audit_findings
+                answer, audit_findings = audit_tafsir_answer(answer, sources, [ar for _, ar in verse_words])
+                if audit_findings or not answer.strip():
+                    # Regenerate from the same retrieved evidence, rather than
+                    # publishing a page of withheld quotations.
+                    repair_prompt = prompt + (
+                        "\n\nREWRITE REQUIREMENTS: Give a complete useful explanation in the requested language. "
+                        "Use attributed paraphrases only for classical tafsir. Do not include any verbatim "
+                        "Arabic scholar quotations, even if requested; explain that exact quotations "
+                        "can be read in the linked source. Preserve substantive meaning, context, "
+                        "word insights and source citations. Do not mention the audit or the previous response."
                     )
+                    repair_body = {**body, "contents": [{"parts": [{"text": repair_prompt}]}]}
+                    try:
+                        repair = requests.post(url, headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=repair_body, timeout=20)
+                        repair.raise_for_status()
+                        revised = "".join(part.get("text", "") for part in repair.json()["candidates"][0]["content"]["parts"])
+                        checked, remaining = audit_tafsir_answer(revised, sources, [ar for _, ar in verse_words])
+                        if checked.strip() and not remaining:
+                            answer, audit_findings = checked, []
+                    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+                        pass
+                if audit_findings:
+                    answer = answer.replace("[Unverified Arabic quotation withheld. Consult the linked source transcription.]", "").strip()
+                    if not answer or len(answer) < 120:
+                        answer = "A reliable explanatory answer could not be generated from the retrieved material. Please retry or consult the source links below."
+                    answer += "\n\n*Exact Arabic quotations could not be verified against the retrieved transcriptions; consult the linked originals.*"
+                    audit_findings = []
+
+                
                 if sources:
                     references = "\n\n**Read the classical sources**\n" + "\n".join(
                         f"- [{i+1}] {src['scholar']}, {src['verse']}: {src['url']}"
