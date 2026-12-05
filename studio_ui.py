@@ -13,7 +13,7 @@ import time
 
 import streamlit as st
 from live_auth import configured_api_key, issue_live_token
-from prayer_room import get_room_state, earn, buy, equip, unequip
+from prayer_room import get_room_state, earn, earn_recording_review, buy, equip, unequip
 from prayer_clock import room_prayer_times, CITIES
 from hifdh_planner import get_state as hifdh_state, save_plan as hifdh_save, finish_today as hifdh_finish, build_calendar as hifdh_calendar
 
@@ -144,6 +144,7 @@ def render_studio(
         "room": room_data,
         "prayerClock": prayer_clock,
         "roomMessage": st.session_state.get("_am_room_feedback", ""),
+        "completedRecording": st.session_state.get("_am_completed_live_recordings", {}).get((profile, key)),
         "cloudAvailable": bool(configured_api_key()),
         "cloudSession": cloud_session,
         "cloudError": st.session_state.get("_am_live_cloud_error", ""),
@@ -260,6 +261,41 @@ def render_studio(
                     feedback = earn(
                         profile, action, int(meta["s"]), room_action["ayah"]
                     )
+                elif action == "live_recording":
+                    # This is client-reported practice evidence, not certified
+                    # pronunciation or server-verified memorisation.
+                    surah, first, last = (room_action.get(k) for k in ("surah", "first", "last"))
+                    if any(type(n) is not int for n in (surah, first, last)) or (surah, first, last) != (int(meta["s"]), int(meta["a"]), int(meta["end"])):
+                        raise ValueError("Recording does not match the selected passage.")
+                    evidence = room_action.get("words")
+                    allowed_counts = {}
+                    for word in words:
+                        verse = int(word["ayah"])
+                        allowed_counts[verse] = allowed_counts.get(verse, 0) + 1
+                    if not isinstance(evidence, list) or not evidence or len(evidence) > 2000:
+                        raise ValueError("No valid word evidence was returned.")
+                    validated = {}
+                    for row in evidence:
+                        if not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str) or row[1] not in ("matched", "flagged", "unverified"):
+                            raise ValueError("Invalid recording evidence.")
+                        parts = row[0].split(":")
+                        if len(parts) != 3 or not all(p.isdigit() and len(p) <= 4 for p in parts):
+                            raise ValueError("Invalid word reference.")
+                        ss, aa, ww = map(int, parts)
+                        if ss != surah or not first <= aa <= last or not 1 <= ww <= allowed_counts.get(aa, 0) or row[0] != f"{ss}:{aa}:{ww}":
+                            raise ValueError("A word reference is outside this passage.")
+                        if row[0] in validated:
+                            raise ValueError("Duplicate word reference.")
+                        validated[row[0]] = row[1]
+                    totals = {state: sum(v == state for v in validated.values()) for state in ("matched", "flagged", "unverified")}
+                    if not totals["matched"]:
+                        raise ValueError("No words could be matched reliably; no recording reward awarded.")
+                    feedback = earn_recording_review(profile, surah, first, last, action_id)
+                    saved_results = st.session_state.setdefault("_am_completed_live_recordings", {})
+                    saved_results[(profile, key)] = {"surah": surah, "first": first, "last": last, "words": list(validated.items()), **totals}
+                    # Bound session memory; this is only the latest practice result.
+                    while len(saved_results) > 20:
+                        saved_results.pop(next(iter(saved_results)))
                 elif action == "set_prayer_city":
                     city = room_action.get("city")
                     if not isinstance(city, str) or city not in CITIES:
@@ -284,7 +320,7 @@ def render_studio(
                     feedback = {"ok": False, "message": "This room action is not supported."}
                 st.session_state["_am_room_feedback"] = feedback["message"]
                 if account and feedback.get("ok") and action in (
-                    "read", "memorise", "buy", "equip", "unequip"
+                    "read", "memorise", "buy", "equip", "unequip", "live_recording"
                 ):
                     try:
                         from cloud_learning import backup_prayer_room
@@ -295,7 +331,7 @@ def render_studio(
                         st.session_state["_am_room_feedback"] += (
                             " Your room was saved locally, but cloud backup is pending."
                         )
-            except (ValueError, OSError, RuntimeError) as exc:
+            except (ValueError, TypeError, OSError, RuntimeError, sqlite3.Error) as exc:
                 st.session_state["_am_room_feedback"] = str(exc)[:200]
             st.rerun()
     request = result.get("request_cloud")
