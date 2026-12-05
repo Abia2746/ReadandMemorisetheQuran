@@ -58,7 +58,7 @@ TZ=ZoneInfo("Europe/London")
 DEFAULT={
     "goal":"surah", "surah":2, "months":24, "weekdays":[0,1,2,3,4,5],
     "minutes":35, "review_minutes":15, "time":"18:30", "remind_before":10,
-    "focus":False, "start":None, "order":"mushaf", "new_pace":5, "review_pace":2,
+    "focus":False, "start":None, "order":"mushaf", "new_pace":5, "review_pace":2, "review_seconds":45,
 }
 MINUTES_MIN,MINUTES_MAX=10,120
 
@@ -170,8 +170,8 @@ def _safe_config(data, previous=None, *, now=None):
     if type(minutes) is not int or not MINUTES_MIN<=minutes<=MINUTES_MAX:
         raise ValueError("New-work session must be 10–120 minutes.")
     review=d.get("review_minutes")
-    if type(review) is not int or not 0<=review<=90:
-        raise ValueError("Review must be 0–90 minutes.")
+    if type(review) is not int or not 0<=review<=180:
+        raise ValueError("Review must be 0–180 minutes.")
     hour=d.get("time")
     if not isinstance(hour,str) or len(hour)!=5 or hour[2]!=":" or not (
         hour[:2].isdigit() and hour[3:].isdigit() and 0<=int(hour[:2])<24
@@ -196,8 +196,11 @@ def _safe_config(data, previous=None, *, now=None):
         raise ValueError("New ayah estimate must be 1–30 minutes.")
     if type(review_pace) is not int or not 1<=review_pace<=10:
         raise ValueError("Review estimate must be 1–10 minutes per ayah.")
+    seconds=d.get("review_seconds",45)
+    if type(seconds) is not int or not 10<=seconds<=600:
+        raise ValueError("Review time must be 10–600 seconds per ayah.")
     return {
-        "order":order,"new_pace":new_pace,"review_pace":review_pace,
+        "order":order,"new_pace":new_pace,"review_pace":review_pace,"review_seconds":seconds,
         "goal":goal,"surah":surah,"months":months,
         "weekdays":sorted(weekdays),"minutes":minutes,
         "review_minutes":review,"time":hour,"remind_before":advance,
@@ -299,11 +302,11 @@ def _daily_plan(config, remaining, complete, schedules, day, deadline, finished=
     study=day.weekday() in config["weekdays"]
     days=_study_days_between(day,deadline,config["weekdays"])
     required=math.ceil(len(remaining)/max(1,days)) if remaining else 0
-    capacity=min(30,max(1,config["minutes"]//config["new_pace"]))
-    review_cap=config["review_minutes"]//config["review_pace"] if study else 0
+    capacity=min(30,config["minutes"]//config["new_pace"])
+    review_cap=config["review_minutes"]*60//config["review_seconds"] if study else 0
     recent,older,backlog=_review_queue(complete,schedules,day,review_cap)
-    reduced=bool(backlog and (not review_cap or backlog>2*review_cap))
-    limit=0 if backlog and not review_cap else max(1,capacity//2) if reduced else capacity
+    reduced=bool(study and backlog and (not review_cap or backlog>2*review_cap))
+    limit=0 if backlog and not review_cap else min(capacity,max(1,capacity//2)) if reduced else capacity
     new=remaining[:min(required,limit)] if study and not finished else []
     return {"new":new,"recent":recent,"older":older,"due":backlog,"capacity":capacity,
             "review_capacity":review_cap,"required":required,"study_days":days,
@@ -351,7 +354,7 @@ def review_range(name, surah, first, last, rating, *, day=None):
     return {"ok":bool(count),"message":f"{count} due ayahs reviewed. Next dates adjusted to your recall." if count else "No due ayahs in this passage."}
 
 
-def get_state(name:str, *, day:dt.date|None=None):
+def get_state(name:str, *, day:dt.date|None=None, forecast=True):
     day=day or today_local()
     with closing(_connection()) as con:
         row=con.execute("SELECT plan_json FROM hifdh_plans WHERE name=?",(name,)).fetchone()
@@ -381,10 +384,12 @@ def get_state(name:str, *, day:dt.date|None=None):
         today_ranges=_format_ranges(plan["new"])
     minutes=config["minutes"];review=config["review_minutes"]
     overload=bool(remaining and (not days_left or required>plan["capacity"] or plan["reduced"]))
-    calendar_days=_forecast(config,remaining,complete,schedules,day,deadline,already_done) if saved else []
+    calendar_days=_forecast(config,remaining,complete,schedules,day,deadline,already_done) if saved and forecast else []
     inventory=_format_ranges(sorted(complete))
     total_memorised=len(complete)
     due_count=plan["due"]
+    maintenance_needed=math.ceil(total_memorised*7/(30*len(config["weekdays"]))) if total_memorised else 0
+    maintenance_capacity=config["review_minutes"]*60//config["review_seconds"]
     if not saved:
         speech=("Assalamu alaikum. Choose a surah or the full Qur'an, tell me "
                 "when you're usually free, and I will prepare a gentle, "
@@ -423,6 +428,7 @@ def get_state(name:str, *, day:dt.date|None=None):
         "inventory":inventory,"total_memorised":total_memorised,
         "calendar_days":calendar_days,"due_count":due_count,
         "review_capacity":plan["review_capacity"],"new_capacity":plan["capacity"],
+        "maintenance_needed":maintenance_needed,"maintenance_capacity":maintenance_capacity,
         "revision_priority":plan["reduced"],"unplanned_reviews":max(0,due_count-len(plan["recent"])-len(plan["older"])),
         "teacher_message":speech,
         "reminder_supported":"calendar_export",
@@ -438,7 +444,7 @@ def get_state(name:str, *, day:dt.date|None=None):
 
 
 def finish_today(name):
-    state=get_state(name)
+    state=get_state(name,forecast=False)
     if not state["configured"]:
         return {"ok":False,"message":"Create your plan first."}
     if state["finished_today"]:
