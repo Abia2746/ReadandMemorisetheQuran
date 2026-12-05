@@ -14,7 +14,7 @@ export default function({setTriggerValue, data}) {
   const key = "al-muallim.preview-auth.v1";
   const active = data?.session;
   const clear = !!data?.clear;
-  const fingerprint = (v) => typeof v === "string" && v.length > 20 ? v.slice(-16) : "";
+  const fingerprint = (v) => typeof v === "string" && v.length ? v.slice(-16) : "";
   try {
     if (clear) {
       localStorage.removeItem(key);
@@ -80,7 +80,7 @@ export default function({setTriggerValue, data}) {
     }
     const id = fingerprint(tokens.refresh_token);
     // Only one restoration attempt per credential on this page.
-    if (window.__amRestoreAttempted === id) return;
+    if (id && window.__amRestoreAttempted === id) return;
     window.__amRestoreAttempted = id;
     setTriggerValue("tokens", tokens);
   } catch {
@@ -93,7 +93,7 @@ def _verify_credentials(access, refresh):
     """Resolve session to a verified Supabase account, refreshing if necessary."""
     from supabase_auth import _settings
     if not (isinstance(access, str) and isinstance(refresh, str)
-            and 20 < len(access) < 8192 and 20 < len(refresh) < 8192):
+            and 20 < len(access) < 8192 and 0 < len(refresh) < 8192):
         return None
     url, key = _settings()
     headers = {"apikey": key, "Authorization": "Bearer " + access}
@@ -109,7 +109,7 @@ def _verify_credentials(access, refresh):
         tokens = renewed.json()
         access, refresh = tokens.get("access_token"), tokens.get("refresh_token")
         if not (isinstance(access, str) and isinstance(refresh, str)
-                and 20 < len(access) < 8192 and 20 < len(refresh) < 8192):
+                and 20 < len(access) < 8192 and 0 < len(refresh) < 8192):
             return None
         response = requests.get(
             url + "/auth/v1/user",
@@ -124,8 +124,16 @@ def _verify_credentials(access, refresh):
     if not user.get("email_confirmed_at"):
         # An unconfirmed identity must not be silently treated as verified.
         return None
+    metadata = user.get("user_metadata")
+    display_name = ""
+    if isinstance(metadata, dict):
+        for field in ("full_name", "name"):
+            if isinstance(metadata.get(field), str) and metadata[field].strip():
+                display_name = metadata[field].strip()[:80]
+                break
     return {"access_token": access, "refresh_token": refresh,
-            "user_id": user["id"], "email": user.get("email", "")}
+            "user_id": user["id"], "email": user.get("email", ""),
+            "display_name": display_name}
 
 
 def _exchange_google_code(payload):
@@ -213,7 +221,7 @@ def accept_magic_link_tokens():
     st.session_state["am_auth_signout"] = False
     st.session_state["am_auth_clear_storage"] = False
     st.session_state["am_cloud_loaded_for"] = None
-    st.session_state["am_new_login"] = True
+    st.session_state["am_new_login"] = isinstance(oauth, dict) or bool(st.session_state.get("am_pending_email"))
     st.session_state.pop("am_pending_email", None)
     st.session_state.pop("am_pending_mode", None)
     st.session_state.pop("am_auth_error", None)
