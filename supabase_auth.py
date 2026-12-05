@@ -5,6 +5,7 @@ Only public Supabase URL/publishable key are embedded; private credentials must 
 """
 import re
 import time
+import logging
 import requests
 import streamlit as st
 
@@ -39,13 +40,27 @@ def _settings():
 
 def _post(endpoint, data, params=None):
     url, key = _settings()
-    response = requests.post(
-        url + "/auth/v1/" + endpoint,
-        headers={"apikey": key, "Content-Type": "application/json"},
-        json=data, params=params, timeout=15,
-    )
+    try:
+        response = requests.post(
+            url + "/auth/v1/" + endpoint,
+            headers={"apikey": key, "Content-Type": "application/json"},
+            json=data, params=params, timeout=15,
+        )
+    except requests.RequestException:
+        logging.getLogger(__name__).warning("Auth transport unavailable: %s", endpoint)
+        raise ValueError("The secure sign-in server cannot be reached right now. You can continue reading as a guest and try again later.") from None
     if response.status_code >= 400:
-        # Do not expose raw API errors, account existence, tokens or request data.
+        # Log only an allowlisted operational category, never email, tokens or raw responses.
+        try:
+            code = response.json().get("error_code", "")
+        except (ValueError, AttributeError):
+            code = ""
+        known = ("email_address_not_authorized", "over_email_send_rate_limit",
+                 "over_request_rate_limit", "unexpected_failure", "email_provider_disabled")
+        logging.getLogger(__name__).warning("Auth %s HTTP %s category=%s",
+            endpoint, response.status_code, code if code in known else "other")
+        if endpoint == "otp" and code == "email_address_not_authorized":
+            raise ValueError("Public email delivery is not configured yet. Please continue as a guest.")
         if response.status_code == 429:
             st.session_state["am_auth_retry_after"] = time.time() + 600
             raise ValueError("Email requests are temporarily limited. Please continue as a guest and try later.")
@@ -223,6 +238,9 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
 .am-auth-subtitle {font-size:13px;color:#cfbea5;max-width:350px;margin:0 auto;line-height:1.6}
 .am-auth-note {color:#c0ad90;font-size:12px;text-align:center;line-height:1.6;padding:8px 0}
 @media(max-width:600px){div[data-testid="stDialog"] div[data-testid="stForm"]{padding:14px}.am-auth-hero{padding-top:0}}
+
+.am-auth-letter,.am-auth-guide{border:1px solid #D4AF6A77;border-radius:24px;padding:20px;margin:12px 0;background:radial-gradient(ellipse at 50% 0%,#A4DEC32E,transparent 65%),linear-gradient(145deg,#103B34,#06231F);box-shadow:inset 0 1px 3px #F5EAD044,0 8px 26px #001A1833;color:#F5EAD0}
+.am-auth-letter{text-align:center}.am-auth-letter h2,.am-auth-guide h3{font-family:Georgia,serif;color:#F5E0A0;margin:10px 0}.am-auth-letter p{font-size:14px;line-height:1.75;color:#D2E8DA}.am-auth-seal{width:64px;height:64px;margin:0 auto 15px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,#F5E0A0,#E8C97A 35%,#C9A227 70%,#A8862E);box-shadow:inset 0 2px 0 #FFFFFFCC,0 5px 25px #D4AF6A55;color:#06231F;font-size:32px}.am-auth-next{padding:14px;border:1px solid #D4AF6A66;border-radius:16px;background:#FFFFFF0D;line-height:1.6;font-size:13px}.am-auth-guide>div:not(.am-auth-overline){display:grid;gap:4px;padding:10px 0;border-bottom:1px solid #D4AF6A33}.am-auth-guide>div:last-child{border-bottom:0}.am-auth-guide b{color:#F5E0A0;font-size:13px}.am-auth-guide span{color:#D2E8DA;font-size:12px;line-height:1.5}
 </style>
 <div class="am-auth-hero">
 <div class="am-auth-emblem" aria-hidden="true">✧</div>
@@ -304,10 +322,14 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
     )
 
     if st.session_state.get("am_pending_email") and st.session_state.get("am_pending_mode") == mode:
-        st.success("A secure email link has been requested.")
-        st.caption("Open the newest confirmation or sign-in email and use the "
-                   "link once. It should bring you back to Al-Mu’allim. "
-                   "A new account may need to confirm its email first.")
+        st.markdown("""
+<div class="am-auth-letter"><div class="am-auth-seal" aria-hidden="true">✧</div>
+<div class="am-auth-overline">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+<h2>A beautiful beginning</h2>
+<p>May Allah bless your journey with the Qur’an, make its words easy to remember, and grant you understanding and steadfastness.</p>
+<p>One ayah, one sincere intention, one small step at a time.</p>
+<div class="am-auth-next"><b>Check your inbox</b><br>We have requested your secure sign-in email. Open the newest message and use its link, or enter its code below.</div></div>
+""", unsafe_allow_html=True)
         if st.button("Request a fresh link or change email", key="am_switch_email",
                      use_container_width=True):
             st.session_state.pop("am_pending_email", None)
@@ -351,6 +373,7 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
             except (requests.RequestException, RuntimeError):
                 st.error("The email service is temporarily unavailable. Please try again later.")
 
+    st.markdown("""<div class="am-auth-guide"><div class="am-auth-overline">YOUR FIRST STEPS</div><h3>One ayah at a time</h3><div><b>01 · Read &amp; listen</b><span>Choose a surah and follow your reciter.</span></div><div><b>02 · Memorise</b><span>Repeat ayahs, hide the text and practise reciting.</span></div><div><b>03 · Understand &amp; review</b><span>Explore meanings, practise words and revisit passages.</span></div><div><b>04 · My Journey</b><span>Set your Hifdh goal and follow your revision calendar.</span></div><div><b>05 · Sanctuary</b><span>Use earned coins to personalise your quiet space.</span></div></div>""", unsafe_allow_html=True)
     st.markdown(
         "<div class='am-auth-note'>No password required · One-time secure email link"
         "<br>Qur’an reading remains free without an account.</div>",
