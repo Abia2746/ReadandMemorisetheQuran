@@ -42,3 +42,27 @@
 .am-app .recite-reader.nurani-starting .recite-status{display:block!important;color:#F5EAD0!important}
 .am-app .nurani-prepare[hidden]{display:none!important}
 .am-app .recite-reader.nurani-live .recite-word.current{outline:2px solid #F5E0A0!important;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important}
+
+/* Reciter loop controls — the same glass-and-metal finish across all study tabs. */
+.am-app .am-player-actions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px;margin-bottom:8px}
+.am-app .am-player-actions>.am-button{min-height:48px;width:100%;margin:0;border-radius:999px;font-weight:700}
+.am-app .am-repeat-toggle{letter-spacing:.015em}
+.am-app .am-repeat-drawer{position:relative;display:grid;gap:12px;padding:14px;margin:6px 0 12px;border:1px solid #D4AF6A88;border-radius:22px;background:radial-gradient(ellipse at 12% 0%,#C4F2D944,transparent 58%),linear-gradient(145deg,#174C40B8,#06231FD9);box-shadow:inset 0 1px 3px #F5EAD077,inset 0 -3px 12px #9DDCC333,0 8px 25px #001A1855;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.am-app .am-repeat-drawer[hidden]{display:none!important}
+.am-app .am-repeat-title{font:600 10px/1.4 system-ui;letter-spacing:.19em;color:#E8C97A;text-align:center}
+.am-app .am-repeat-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.am-app .am-repeat-modes .am-button,.am-app .am-repeat-footer .am-button{min-height:44px;border-radius:999px;font-size:12px;font-weight:600;white-space:normal;line-height:1.3}
+.am-app .am-repeat-description{font:13px/1.5 system-ui;color:#D2E8DA;margin:0;text-align:center}
+.am-app .am-repeat-settings{display:flex;align-items:flex-end;justify-content:center;gap:8px;flex-wrap:wrap}
+.am-app .am-repeat-count-label{display:grid;gap:5px;text-align:center;color:#D4AF6A;font:600 10px system-ui;letter-spacing:.08em;text-transform:uppercase}
+.am-app .am-repeat-number{width:88px;min-height:44px;padding:7px;border-radius:14px;text-align:center;border:1px solid #D4AF6A99;color:#F5EAD0;background:linear-gradient(145deg,#FFFFFF1F,#0B3A3380);box-shadow:inset 0 1px 4px #F5EAD044;appearance:textfield;-moz-appearance:textfield;font:700 19px Georgia,serif}
+.am-app .am-repeat-number::-webkit-inner-spin-button,.am-app .am-repeat-number::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.am-app .am-repeat-settings .am-repeat-step{width:44px;height:44px;min-width:44px;padding:0;border-radius:50%;font:700 22px Georgia,serif;background:linear-gradient(180deg,#F5E0A0,#E8C97A 35%,#C9A227 70%,#A8862E)!important;color:#0B2E28!important;border-color:#F5E0A0;box-shadow:inset 0 2px 0 #FFFFFFE6,inset 0 -3px 7px #78500055,0 5px 15px #D4AF6A44}
+.am-app .am-repeat-infinite{min-height:44px;border-radius:999px;font-size:13px}
+.am-app .am-repeat-progress{min-height:24px;padding:6px 12px;border-radius:999px;border:1px solid #D4AF6A55;text-align:center;color:#F5E0A0;background:#06231F77;font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums}
+.am-app .am-repeat-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.am-app .am-repeat-footer .am-button{flex:1}
+.am-app .am-repeat-drawer button:disabled,.am-app .am-repeat-number:disabled{opacity:.42;cursor:default}
+.am-app .am-repeat-drawer button:not(:disabled):active,.am-app .am-repeat-toggle:not(:disabled):active{transform:scale(.97)}
+.am-app .am-repeat-drawer :is(button,input):focus-visible,.am-app .am-repeat-toggle:focus-visible{outline:2px solid #F5E0A0;outline-offset:3px}
+@media(max-width:540px){.am-app .am-repeat-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.am-app .am-repeat-drawer{padding:10px}.am-app .am-player-actions{gap:6px}.am-app .am-player-actions>.am-button{font-size:12px;padding:8px}}
