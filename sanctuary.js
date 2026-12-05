@@ -145,55 +145,146 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
     const preview=button("Inspect",()=>{open3D(item);if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});},"sl-pill");preview.setAttribute("aria-label","Preview "+item.name);
     controls.append(price,preview);card.append(info,controls);collection.append(card);
   }
-  // Photograph-based room preset: never place flat CSS furniture over the scene.
+  // Photo-based layers: the original high-resolution render is never stretched
+  // into a new room. Colour studies reuse its pixels and preserve its shadows.
   const displayed=new Map();
-  const preset=node("img","sl-approved-render");preset.alt="Photorealistic furnished Blue Hour lounge";preset.hidden=true;stage.insertBefore(preset,rainLayer);
-  const presetKey="muallim:sanctuary:approved-render:v1";
-  let presetData="",previewing=false;
+  let temporary=null, paintGeneration=0, failed=false, disposed=false;
   const previewNote=node("div","sl-decor-note");previewNote.hidden=true;room.append(previewNote);
-  const presetItems=new Set(["shelf_walnut","curtains_linen","pendant_moon"]);
-  // Actual alpha-masked WebP cut from the approved room render.
-  const pendant=node("img","sl-real-pendant");
-  pendant.alt="";pendant.draggable=false;pendant.hidden=true;
-  pendant.src="data:image/webp;base64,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";
-  Object.assign(pendant.style,{position:"absolute",left:"74%",top:"0",width:"9.5%",height:"auto",pointerEvents:"none",zIndex:"2",filter:"drop-shadow(0 0 8px #f4bf6555)"});
-  stage.append(pendant);
-  let pendantPreview=false;
-  function paintPendant(){pendant.hidden=(!displayed.has("pendant_moon")&&!pendantPreview)||!preset.hidden;}
-  function showPendant(persist){
-    if(persist){displayed.set("pendant_moon",true);pendantPreview=false;}
-    else pendantPreview=true;
-    paintPendant();
-    previewNote.replaceChildren(node("span","",persist?"Golden Pendant · displayed":"Golden Pendant · preview"),button("Clear preview",()=>{pendantPreview=false;paintPendant();previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Remove pendant",()=>{displayed.delete("pendant_moon");pendantPreview=false;paintPendant();previewNote.hidden=true;renderUpgrades()},"sl-pill"));
-    previewNote.hidden=false;renderUpgrades();
-    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
+  const W=1585,H=903;
+  const photo=node("canvas","sl-photo-finish");photo.width=W;photo.height=H;photo.hidden=true;stage.insertBefore(photo,rainLayer);
+  const photos=new Map();
+  const spriteDefinitions={
+    pendant_moon:[["data:image/webp;base64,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",74,0,9.5,false]],
+    curtains_linen:[["data:image/webp;base64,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",23,0,15,false],["data:image/webp;base64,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",60.5,0,15,true]]
+  };
+  const sprites=new Map();
+  for(const [id,defs] of Object.entries(spriteDefinitions)){
+    sprites.set(id,defs.map(([url,x,y,w,flip])=>{
+      const img=node("img","sl-photo-decoration");img.alt="";img.draggable=false;img.hidden=true;
+      Object.assign(img.style,{left:x+"%",top:y+"%",width:w+"%",transform:flip?"scaleX(-1)":"none"});
+      img.src=url;stage.insertBefore(img,marker);return img;
+    }));
   }
-
-  function setPreset(active){
-    preset.hidden=!active;original.hidden=active;
-    if(active)preset.src=presetData;
-    resetView();paintPendant();
+  // Polygon masks are calibrated against the original room artwork (0..100).
+  // Pixel colour gates preserve the actual gold embroidery, book spines,
+  // tree foliage, window and architectural details.
+  const regions={
+    wallpaper:[[[76,0],[100,0],[100,69],[90,69],[90,37],[84,29],[78,36],[76,54]]],
+    rug:[[[38,79],[66,79],[77,100],[30,100]]],
+    floor:[[[0,88],[31,73],[67,73],[66,78],[38,78],[30,100],[0,100]],[[76,77],[86,69],[90,71],[89,89],[94,100],[78,100]]],
+    shelf:[[[0,0],[22,0],[22,67],[0,79]]],
+    cushion:[[[63,76],[67,73],[72,75],[75,78],[78,76],[85,79],[88,83],[92,86],[94,93],[88,98],[77,97],[72,89],[65,85]]]
+  };
+  const finishes={
+    wallpaper_sage:{region:"wallpaper",rgb:[120,155,132],gain:1.55,amount:.82},
+    wallpaper_almond:{region:"wallpaper",rgb:[216,199,164],gain:2.1,amount:.85},
+    wallpaper_midnight:{region:"wallpaper",rgb:[65,82,143],gain:1.05,amount:.85},
+    rug_rose:{region:"rug",rgb:[166,83,112],gain:1.25,amount:.94},
+    rug_ivory:{region:"rug",rgb:[231,218,191],gain:2.45,amount:.92},
+    rug_midnight:{region:"rug",rgb:[48,77,145],gain:.9,amount:.94},
+    floor_marble:{region:"floor",rgb:[194,201,195],gain:1.75,amount:.8},
+    floor_onyx:{region:"floor",rgb:[41,61,64],gain:.52,amount:.85},
+    floor_travertine:{region:"floor",rgb:[205,177,135],gain:1.55,amount:.8},
+    shelf_walnut:{region:"shelf",rgb:[145,90,54],gain:1.28,amount:.48},
+    cushions_sage:{region:"cushion",rgb:[132,158,126],gain:.9,amount:.85}
+  };
+  const supported=id=>Boolean(finishes[id]||sprites.has(id)||id==="window_rain"||id==="light_evening");
+  const masks=new Map();
+  function maskFor(region){
+    if(masks.has(region))return masks.get(region);
+    const c=document.createElement("canvas");c.width=W;c.height=H;
+    const g=c.getContext("2d");g.fillStyle="#fff";g.shadowColor="#fff";g.shadowBlur=3;
+    for(const points of regions[region]){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x*W/100,y*H/100):g.moveTo(x*W/100,y*H/100));g.closePath();g.fill();}
+    const data=g.getImageData(0,0,W,H).data;masks.set(region,data);return data;
+  }
+  let sourceTask=null;
+  function getSource(){
+    if(!sourceTask)sourceTask=(async()=>{
+      if(!original.complete||!original.naturalWidth)await new Promise((resolve,reject)=>{
+        original.addEventListener("load",resolve,{once:true});original.addEventListener("error",reject,{once:true});
+        if(original.complete)original.naturalWidth?resolve():reject(Error("Room artwork could not load"));
+      });
+      const c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d",{willReadFrequently:true});
+      const sx=original.naturalWidth/2288,sy=original.naturalHeight/1088;
+      g.drawImage(original,10*sx,96*sy,1585*sx,903*sy,0,0,W,H);
+      return g.getImageData(0,0,W,H);
+    })().catch(error=>{sourceTask=null;throw error});
+    return sourceTask;
+  }
+  const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
+  function weight(region,r,g,b){
+    if(region==="rug")return clamp((g-r-3)/19)*clamp((g-b+8)/20);
+    if(region==="wallpaper")return clamp((Math.max(g,b)-r+8)/24)*clamp((155-Math.max(r,g,b))/45);
+    if(region==="floor"||region==="shelf")return clamp((r-b-5)/25)*clamp((r-g+8)/28)*clamp((245-r)/30);
+    if(region==="cushion")return clamp((r-65)/35)*clamp((b-35)/35)*clamp((65-(r-b))/30);
+    return 0;
+  }
+  function finishLayer(id,src){
+    if(photos.has(id))return photos.get(id);
+    const f=finishes[id], mask=maskFor(f.region);
+    const c=document.createElement("canvas");c.width=W;c.height=H;
+    const ctx=c.getContext("2d");const out=ctx.createImageData(W,H),p=out.data,raw=src.data;
+    const base=.2126*f.rgb[0]+.7152*f.rgb[1]+.0722*f.rgb[2];
+    for(let i=0;i<raw.length;i+=4){
+      if(!mask[i+3])continue;
+      const r=raw[i],g=raw[i+1],b=raw[i+2];
+      const alpha=mask[i+3]/255*weight(f.region,r,g,b)*f.amount;
+      if(alpha<.012)continue;
+      const lum=(r*.2126+g*.7152+b*.0722)*f.gain;
+      const t=lum/Math.max(1,base);
+      p[i]=clamp(f.rgb[0]*t,0,255);p[i+1]=clamp(f.rgb[1]*t,0,255);p[i+2]=clamp(f.rgb[2]*t,0,255);p[i+3]=alpha*255;
+    }
+    ctx.putImageData(out,0,0);
+    // Keep at most five transformed surfaces in memory for mobile Safari.
+    if(photos.size>=5)photos.delete(photos.keys().next().value);
+    photos.set(id,c);return c;
+  }
+  function activeItems(){
+    const map=new Map(displayed);
+    if(temporary){const item=items.find(i=>i.id===temporary);if(item)map.set(item.category,item.id);}
+    return new Set(map.values());
+  }
+  let baseRain=rain;
+  weather.addEventListener("change",()=>{baseRain=weather.value;void paintDecor()});
+  async function paintDecor(){
+    const generation=++paintGeneration, active=activeItems();
+    for(const [id,imgs] of sprites)for(const img of imgs)img.hidden=!active.has(id);
+    rain=active.has("window_rain")?"storm":baseRain;weather.value=rain;rainLayer.hidden=rain==="off";
+    stage.classList.toggle("sl-evening-light",active.has("light_evening"));
+    const ids=[...active].filter(id=>finishes[id]);
+    if(!ids.length){photo.hidden=true;return true;}
+    try{
+      const src=await getSource();
+      if(disposed||generation!==paintGeneration)return false;
+      const ctx=photo.getContext("2d");ctx.putImageData(src,0,0);
+      for(const id of ids)ctx.drawImage(finishLayer(id,src),0,0);
+      photo.hidden=false;failed=false;return true;
+    }catch(error){
+      if(generation===paintGeneration&&!disposed){photo.hidden=true;failed=true;previewNote.replaceChildren(node("span","","Room image processing failed: "+String(error?.message||error)),button("Retry",()=>void paintDecor(),"sl-pill"));previewNote.hidden=false;}
+      return false;
+    }
+  }
+  function note(message){
+    previewNote.replaceChildren(node("span","",message),button("Clear preview",()=>{temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Restore original",()=>{displayed.clear();temporary=null;void paintDecor();previewNote.hidden=true;renderUpgrades()},"sl-pill"));
+    previewNote.hidden=false;
   }
   function showDecor(item,persist){
-    if(item.id==="pendant_moon"){showPendant(persist);return;}
-    if(item.category==="window"){rain="storm";weather.value=rain;rainLayer.hidden=false;return}
-    if(item.category==="ambience"){lanternGlow.style.opacity=".95";return}
-    if(!presetItems.has(item.id)||!presetData){previewNote.replaceChildren(node("span","","A matching rendered asset is not installed for "+item.name+". No flat placeholder will be displayed."),button("Close",()=>previewNote.hidden=true,"sl-pill"));previewNote.hidden=false;return}
-    setPreset(true);previewing=!persist;
-    if(persist){for(const id of presetItems)displayed.set(id,true)}
-    previewNote.replaceChildren(node("span","","Rendered interior bundle · "+(persist?"displayed":"preview")),button("Clear preview",()=>{previewing=false;setPreset(displayed.has("shelf_walnut")||displayed.has("curtains_linen"));previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Restore original",()=>{displayed.clear();pendantPreview=false;previewing=false;setPreset(false);previewNote.hidden=true;renderUpgrades()},"sl-pill"));
-    previewNote.hidden=false;renderUpgrades();
+    if(!supported(item.id))return;
+    if(persist){displayed.set(item.category,item.id);temporary=null;}else temporary=item.id;
+    resetView();controls.hidden=true;
+    const description=finishes[item.id]?" · photographic colour study":sprites.has(item.id)?" · rendered decoration":" · live atmosphere";
+    note(item.name+description+(persist?" · displayed":" · preview"));
+    void paintDecor();renderUpgrades();
+    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
   }
-  const install=node("input","sl-weather");install.type="file";install.accept="image/webp,image/png,image/jpeg";install.setAttribute("aria-label","Install approved Sanctuary room artwork");
-  const installStatus=node("p","sl-included-note","Install the cropped approved room artwork once on this device.");
-  function loadArtwork(data){
-    const image=new Image();image.onload=()=>{presetData=data;installStatus.textContent="Rendered interior installed. Preview or display the room bundle.";setPreset(true);renderUpgrades()};image.onerror=()=>{installStatus.textContent="Image could not be decoded."};image.src=data;
+  function removeDecor(item){
+    if(temporary===item.id)temporary=null;
+    if(displayed.get(item.category)===item.id)displayed.delete(item.category);
+    void paintDecor();previewNote.hidden=true;renderUpgrades();
   }
-  try{const saved=localStorage.getItem(presetKey);if(saved)loadArtwork(saved)}catch{}
-  install.onchange=()=>{const f=install.files?.[0];if(!f)return;if(f.size>4000000){installStatus.textContent="Choose an image under 4 MB.";return}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);loadArtwork(data);try{localStorage.setItem(presetKey,data)}catch{installStatus.textContent="Storage unavailable; artwork lasts for this session."}};reader.readAsDataURL(f)};
   const upgrades=items.filter(item=>!gallery.some(([id])=>id===item.id));
   const upgradeSection=node("section","sl-upgrade-section");
-  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Photorealistic room bundle and atmosphere controls. Other furnishings require separate rendered assets."));
+  upgradeSection.append(node("h2","sl-title","✧  Discover upgrades"),node("p","sl-included-note","Preview and display decorations directly on the original lounge. Colour studies preserve the existing rendered material and geometry; no coins are spent."));
   const search=node("input","sl-weather");search.placeholder="Find an upgrade…";search.setAttribute("aria-label","Search reward catalogue");
   const category=node("select","sl-weather");category.setAttribute("aria-label","Filter reward category");
   const all=node("option","","All categories");all.value="all";category.append(all);
@@ -201,10 +292,15 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   for(const key of new Set(upgrades.map(i=>i.category))){const opt=node("option","",names[key]||key);opt.value=key;category.append(opt)}
   const list=node("div","sl-upgrade-list");
   function renderUpgrades(){list.replaceChildren();const q=search.value.trim().toLowerCase();for(const item of upgrades){if(category.value!=="all"&&category.value!==item.category)continue;if(q&&!((item.name+" "+item.description).toLowerCase().includes(q)))continue;
-    const card=node("article","sl-upgrade-card");card.append(node("small","sl-upgrade-category",names[item.category]||item.category),node("h3","",item.name),node("p","",item.description),node("span","sl-upgrade-price",item.price+" coins · "+item.unlock_xp+" XP required"));const actions=node("div","sl-decor-actions");if(presetItems.has(item.id)||item.category==="window"||item.category==="ambience"){actions.append(button("✧ Preview",()=>showDecor(item,false),"sl-gold-action"),button(displayed.has(item.id)?"✓ Displayed":"Display",()=>showDecor(item,true),"sl-gold-action"));}else actions.append(node("small","sl-included-note","Matching artwork not installed"));card.append(actions);list.append(card)}
+    const card=node("article","sl-upgrade-card");card.append(node("small","sl-upgrade-category",names[item.category]||item.category),node("h3","",item.name),node("p","",item.description),node("span","sl-upgrade-price",item.price+" coins · "+item.unlock_xp+" XP required"));const actions=node("div","sl-decor-actions");if(supported(item.id)){
+      const shown=displayed.get(item.category)===item.id;
+      if(finishes[item.id])card.append(node("small","sl-included-note","Photo-based colour preview · existing geometry"));
+      actions.append(button(temporary===item.id?"Previewing":"✧ Preview",()=>showDecor(item,false),"sl-gold-action"),button(shown?"✓ Displayed":"Display",()=>showDecor(item,true),"sl-gold-action"));
+      if(shown||temporary===item.id)actions.append(button(shown?"Remove":"Clear preview",()=>removeDecor(item),"sl-pill"));
+    }else actions.append(node("small","sl-included-note","A separate rendered marble niche is not available yet."));card.append(actions);list.append(card)}
     if(!list.children.length)list.append(node("p","sl-included-note","No matching upgrades."));}
-  search.oninput=category.onchange=renderUpgrades;upgradeSection.append(installStatus,install,search,category,list);renderUpgrades();collection.append(upgradeSection);
+  search.oninput=category.onchange=renderUpgrades;upgradeSection.append(search,category,list);renderUpgrades();collection.append(upgradeSection);
   collection.append(button("Explore furnished lounge",()=>open3D(null),"sl-custom"));
   room.append(panel);main.append(room,collection);shell.append(bar,main);host.append(shell);
-  return {hide(){pause();close(false);},dispose(){cancelAnimationFrame(frame);pause();close(false);shell.remove();}};
+  return {hide(){pause();close(false);},dispose(){disposed=true;paintGeneration++;cancelAnimationFrame(frame);pause();close(false);photos.clear();masks.clear();shell.remove();}};
 }
