@@ -58,7 +58,7 @@ TZ=ZoneInfo("Europe/London")
 DEFAULT={
     "goal":"surah", "surah":2, "months":24, "weekdays":[0,1,2,3,4,5],
     "minutes":35, "review_minutes":15, "time":"18:30", "remind_before":10,
-    "focus":False, "start":None,
+    "focus":False, "start":None, "order":"mushaf", "new_pace":5, "review_pace":2,
 }
 MINUTES_MIN,MINUTES_MAX=10,120
 
@@ -97,7 +97,7 @@ def plus_months(date:dt.date,months:int)->dt.date:
     return dt.date(y,m,min(date.day,calendar.monthrange(y,m)[1]))
 
 
-REVIEW_DAYS = (1, 3, 7, 14, 30, 60)
+REVIEW_DAYS = (1, 3, 7, 14, 30, 30)
 
 
 def _initial_due(stamp):
@@ -187,7 +187,17 @@ def _safe_config(data, previous=None, *, now=None):
     start=old.get("start") or data.get("start") or now.isoformat()
     try: dt.date.fromisoformat(start)
     except (ValueError,TypeError):raise ValueError("Invalid start date.")
+    order=d.get("order","mushaf")
+    if order not in ("mushaf","short_first"):
+        raise ValueError("Choose a memorisation order.")
+    new_pace=d.get("new_pace",5)
+    review_pace=d.get("review_pace",2)
+    if type(new_pace) is not int or not 1<=new_pace<=30:
+        raise ValueError("New ayah estimate must be 1–30 minutes.")
+    if type(review_pace) is not int or not 1<=review_pace<=10:
+        raise ValueError("Review estimate must be 1–10 minutes per ayah.")
     return {
+        "order":order,"new_pace":new_pace,"review_pace":review_pace,
         "goal":goal,"surah":surah,"months":months,
         "weekdays":sorted(weekdays),"minutes":minutes,
         "review_minutes":review,"time":hour,"remind_before":advance,
@@ -218,14 +228,15 @@ def save_plan(name:str, values:dict):
 
 
 def _target_list(config):
-    surahs=range(1,115) if config["goal"]=="whole" else [config["surah"]]
+    surahs=(range(114,0,-1) if config.get("order")=="short_first" else range(1,115)) if config["goal"]=="whole" else [config["surah"]]
     return [(s,a) for s in surahs for a in range(1,AYAHS[s]+1)]
 
 
 def _study_days_between(today,deadline,weekdays):
     # Include today if today is a chosen study day.
-    return sum((today+dt.timedelta(days=i)).weekday() in weekdays
-               for i in range(max(0,(deadline-today).days)+1))
+    if deadline<today:return 0
+    weeks,extra=divmod((deadline-today).days+1,7)
+    return weeks*len(weekdays)+sum((today.weekday()+i)%7 in weekdays for i in range(extra))
 
 
 def _format_ranges(items):
@@ -245,6 +256,101 @@ def _format_ranges(items):
     return out
 
 
+def add_inventory(name, surah, first, last, strength="steady", *, day=None):
+    """Import previously memorised verses without overwriting existing reviews."""
+    if type(surah) is not int or not 1<=surah<=114 or type(first) is not int or type(last) is not int or not 1<=first<=last<=AYAHS[surah]:
+        raise ValueError("Choose a valid surah and ayah range.")
+    if strength not in ("weak","steady","strong"):
+        raise ValueError("Choose a familiarity level.")
+    day=day or today_local()
+    stage={"weak":0,"steady":2,"strong":3}[strength]
+    added=0
+    with closing(_connection()) as con, con:
+        con.execute("BEGIN IMMEDIATE")
+        for a in range(first,last+1):
+            ref=(name,surah,a)
+            result=con.execute("INSERT OR IGNORE INTO hifdh_completed VALUES(?,?,?,?)",(*ref,day.isoformat()))
+            if result.rowcount:
+                due=day if strength=="weak" else day+dt.timedelta(days=(a-first)%7)
+                con.execute("INSERT INTO hifdh_review VALUES(?,?,?,?,?)",(*ref,stage,due.isoformat()))
+                added+=1
+    return {"ok":True,"message":f"{added} previously memorised ayahs added. Existing review history preserved."}
+
+
+def _review_queue(complete, schedules, day, capacity):
+    due=[]
+    today=day.isoformat()
+    for verse,stamp in complete.items():
+        stage,when=schedules[verse] if verse in schedules else (0,_initial_due(stamp))
+        if when<=today:
+            due.append((when,stage,verse))
+    due.sort()
+    # Reserve some capacity for each group so recent and older recall are
+    # not starved by the other. Oldest due within each group comes first.
+    recent=[v for _,stage,v in due if stage<2]
+    older=[v for _,stage,v in due if stage>=2]
+    a=min(len(recent),(capacity+1)//2 if older else capacity)
+    b=min(len(older),capacity-a)
+    a=min(len(recent),capacity-b)
+    return recent[:a],older[:b],len(due)
+
+
+def _daily_plan(config, remaining, complete, schedules, day, deadline, finished=False):
+    study=day.weekday() in config["weekdays"]
+    days=_study_days_between(day,deadline,config["weekdays"])
+    required=math.ceil(len(remaining)/max(1,days)) if remaining else 0
+    capacity=min(30,max(1,config["minutes"]//config["new_pace"]))
+    review_cap=config["review_minutes"]//config["review_pace"] if study else 0
+    recent,older,backlog=_review_queue(complete,schedules,day,review_cap)
+    reduced=bool(backlog and (not review_cap or backlog>2*review_cap))
+    limit=0 if backlog and not review_cap else max(1,capacity//2) if reduced else capacity
+    new=remaining[:min(required,limit)] if study and not finished else []
+    return {"new":new,"recent":recent,"older":older,"due":backlog,"capacity":capacity,
+            "review_capacity":review_cap,"required":required,"study_days":days,
+            "reduced":reduced,"study":study}
+
+
+def _forecast(config, remaining, complete, schedules, day, deadline, finished=False, horizon=90):
+    """Forecast assumes successful recall; never writes predicted progress to storage."""
+    left=list(remaining);known=dict(complete);review=dict(schedules);out=[]
+    for i in range(horizon):
+        date=day+dt.timedelta(days=i)
+        plan=_daily_plan(config,left,known,review,date,deadline,finished and i==0)
+        out.append({"date":date.isoformat(),"study":plan["study"],"new":_format_ranges(plan["new"]),
+                    "sabqi":_format_ranges(sorted(plan["recent"])),"manzil":_format_ranges(sorted(plan["older"])),
+                    "due":plan["due"],"deferred":max(0,plan["due"]-len(plan["recent"])-len(plan["older"])),
+                    "new_count":len(plan["new"]),"review_count":len(plan["recent"])+len(plan["older"]),
+                    "completed_today":bool(finished and i==0)})
+        for v in plan["recent"]+plan["older"]:
+            stage=min(review.get(v,(0,""))[0]+1,len(REVIEW_DAYS)-1)
+            review[v]=(stage,(date+dt.timedelta(days=REVIEW_DAYS[stage])).isoformat())
+        for v in plan["new"]:
+            known[v]=date.isoformat();review[v]=(0,(date+dt.timedelta(days=1)).isoformat())
+        left=left[len(plan["new"]):]
+    return out
+
+
+def review_range(name, surah, first, last, rating, *, day=None):
+    if type(surah) is not int or not 1<=surah<=114 or type(first) is not int or type(last) is not int or not 1<=first<=last<=AYAHS[surah]:
+        raise ValueError("Invalid review range.")
+    if rating not in ("recalled","prompt","meaning"):
+        raise ValueError("Choose a recall rating.")
+    day=day or today_local();count=0
+    with closing(_connection()) as con, con:
+        con.execute("BEGIN IMMEDIATE")
+        for a in range(first,last+1):
+            ref=(name,surah,a)
+            row=con.execute("""SELECT c.completed,r.stage,r.due FROM hifdh_completed c
+                LEFT JOIN hifdh_review r USING(name,surah,ayah)
+                WHERE c.name=? AND c.surah=? AND c.ayah=?""",ref).fetchone()
+            if not row or (row[2] or _initial_due(row[0]))>day.isoformat():continue
+            stage=min((row[1] or 0)+1,len(REVIEW_DAYS)-1) if rating=="recalled" else 0
+            due=(day+dt.timedelta(days=REVIEW_DAYS[stage])).isoformat()
+            con.execute("INSERT OR REPLACE INTO hifdh_review VALUES(?,?,?,?,?)",(*ref,stage,due))
+            count+=1
+    return {"ok":bool(count),"message":f"{count} due ayahs reviewed. Next dates adjusted to your recall." if count else "No due ayahs in this passage."}
+
+
 def get_state(name:str, *, day:dt.date|None=None):
     day=day or today_local()
     with closing(_connection()) as con:
@@ -253,6 +359,8 @@ def get_state(name:str, *, day:dt.date|None=None):
         config=_safe_config(json.loads(row[0]) if row else {},now=day)
         complete={(s,a):stamp for s,a,stamp in con.execute(
             "SELECT surah,ayah,completed FROM hifdh_completed WHERE name=?",(name,)).fetchall()}
+        schedules={(s,a):(stage,due) for s,a,stage,due in con.execute(
+            "SELECT surah,ayah,stage,due FROM hifdh_review WHERE name=?",(name,)).fetchall()}
         daily=con.execute(
             "SELECT scope,surah,first_ayah,last_ayah FROM hifdh_sessions WHERE name=? AND day=?",
             (name,day.isoformat())
@@ -263,53 +371,20 @@ def get_state(name:str, *, day:dt.date|None=None):
     remaining=[v for v in goal_items if v not in complete]
     start=dt.date.fromisoformat(config["start"])
     deadline=plus_months(start,config["months"])
-    study_today=day.weekday() in config["weekdays"]
-    days_left=_study_days_between(day,deadline,config["weekdays"])
-    required=math.ceil(len(remaining)/max(1,days_left)) if remaining else 0
-    cap=30  # a prudent UI cap, never falsely claimed to meet an impossible deadline
-    recommended=min(cap,required) if study_today else 0
-    todays_items=remaining[:recommended] if study_today else []
-    # A completed daily session is not instantly replaced by the *next* day's
-    # work: avoid pushing users into endless extra tasks.
     already_done=bool(daily)
+    plan=_daily_plan(config,remaining,complete,schedules,day,deadline,already_done)
+    study_today=plan["study"];days_left=plan["study_days"];required=plan["required"]
+    recommended=len(plan["new"])
     if already_done:
-        session_items=[]
-        for _,surah,first,last in daily:
-            session_items.extend((surah,i) for i in range(first,last+1))
-        today_ranges=_format_ranges(session_items)
+        today_ranges=_format_ranges(sorted((s,i) for _,s,first,last in daily for i in range(first,last+1)))
     else:
-        today_ranges=_format_ranges(todays_items)
-    minutes=config["minutes"]
-    review=config["review_minutes"]
-    recent=[]
-    older=[]
-    if saved and review and study_today:
-        for verse in goal_items:
-            if verse not in complete:
-                continue
-            try:
-                stamp=dt.datetime.fromisoformat(complete[verse])
-                completed_day=stamp.astimezone(TZ).date() if stamp.tzinfo else stamp.date()
-            except (ValueError,TypeError):
-                continue
-            age=(day-completed_day).days
-            if 1<=age<=7:
-                recent.append(verse)
-            elif age>7:
-                older.append(verse)
-    # Rotate within each learner's own history; the time budget is a suggestion.
-    def rotation(pool,limit):
-        if not pool or not limit:
-            return []
-        offset=day.toordinal()%len(pool)
-        selected=(pool[offset:]+pool[:offset])[:limit]
-        return _format_ranges(sorted(selected))
-    budget=max(1,review//2)
-    recent_budget=(budget+1)//2 if older else budget
-    recent_budget=min(recent_budget,len(recent))
-    older_budget=min(budget-recent_budget,len(older))
-    recent_budget=min(len(recent),budget-older_budget)
-    overload=required>cap or (required>=18 and minutes<45)
+        today_ranges=_format_ranges(plan["new"])
+    minutes=config["minutes"];review=config["review_minutes"]
+    overload=bool(remaining and (not days_left or required>plan["capacity"] or plan["reduced"]))
+    calendar_days=_forecast(config,remaining,complete,schedules,day,deadline,already_done) if saved else []
+    inventory=_format_ranges(sorted(complete))
+    total_memorised=len(complete)
+    due_count=plan["due"]
     if not saved:
         speech=("Assalamu alaikum. Choose a surah or the full Qur'an, tell me "
                 "when you're usually free, and I will prepare a gentle, "
@@ -343,8 +418,12 @@ def get_state(name:str, *, day:dt.date|None=None):
         "required_ayahs_per_day":required,"recommended_ayahs":recommended,
         "overload":overload,"today":day.isoformat(),
         "today_ranges":today_ranges,
-        "sabqi_ranges":rotation(recent,recent_budget),
-        "manzil_ranges":rotation(older,older_budget),
+        "sabqi_ranges":_format_ranges(sorted(plan["recent"])),
+        "manzil_ranges":_format_ranges(sorted(plan["older"])),
+        "inventory":inventory,"total_memorised":total_memorised,
+        "calendar_days":calendar_days,"due_count":due_count,
+        "review_capacity":plan["review_capacity"],"new_capacity":plan["capacity"],
+        "revision_priority":plan["reduced"],"unplanned_reviews":max(0,due_count-len(plan["recent"])-len(plan["older"])),
         "teacher_message":speech,
         "reminder_supported":"calendar_export",
         "notification_explanation":(
@@ -390,6 +469,7 @@ def finish_today(name):
                         "INSERT OR IGNORE INTO hifdh_completed(name,surah,ayah,completed) VALUES(?,?,?,?)",
                         (name,r["surah"],ayah,now)
                     )
+                    con.execute("INSERT OR IGNORE INTO hifdh_review VALUES(?,?,?,?,?)", (name,r["surah"],ayah,0,(dt.date.fromisoformat(state["today"])+dt.timedelta(days=1)).isoformat()))
             con.execute("COMMIT")
             return {"ok":True,"message":"Alhamdulillah. Today's self-reported passage is saved. Your next target will adapt."}
         except BaseException:
@@ -413,8 +493,8 @@ def build_calendar(name, *, start:dt.date|None=None, horizon_days=90):
     config=state["config"]
     day=start or today_local()
     events=[]
-    for i in range(min(max(horizon_days,1),180)):
-        current=day+dt.timedelta(days=i)
+    for planned in state["calendar_days"][:min(max(horizon_days,1),90)]:
+        current=dt.date.fromisoformat(planned["date"])
         if current.weekday() not in config["weekdays"]:continue
         h,m=map(int,config["time"].split(":"))
         stamp=current.strftime("%Y%m%d")+f"T{h:02d}{m:02d}00"
@@ -426,7 +506,7 @@ def build_calendar(name, *, start:dt.date|None=None, horizon_days=90):
             "DTSTART;TZID=Europe/London:"+stamp,
             "DURATION:PT"+str(config["minutes"]+config["review_minutes"])+"M",
             "SUMMARY:"+_escape_ics("Al-Mu'allim · Qur'an memorisation and revision"),
-            "DESCRIPTION:"+_escape_ics("Open Al-Mu'allim. Review first, then memorise gently. Adjust your daily target in My Journey."),
+            "DESCRIPTION:"+_escape_ics("Forecast (updates in My Journey). Sabqi: "+", ".join(r["label"] for r in planned["sabqi"])+"; Manzil: "+", ".join(r["label"] for r in planned["manzil"])+"; Sabaq: "+", ".join(r["label"] for r in planned["new"])),
             "BEGIN:VALARM",
             "ACTION:DISPLAY","DESCRIPTION:"+_escape_ics("Qur'an study session"),
             "TRIGGER:-PT"+str(reminder)+"M","END:VALARM","END:VEVENT"
