@@ -219,6 +219,8 @@ export default function(component) {
   // A pass means one complete playback (not an additional repetition).
   function nextReciterPass(mode,count,index,pass,length){
     if(length<1)return {done:true,index:0,pass:1};
+    // Continuous mode does not count passes or grow an integer indefinitely.
+    if(count===Infinity){return {done:false,index:mode==="range"?(index+1)%length:index,pass:1};}
     const more=pass<count;
     if(mode==="current")return more?{done:false,index,pass:pass+1}:{done:true,index,pass:1};
     if(mode==="each"&&more)return {done:false,index,pass:pass+1};
@@ -250,7 +252,12 @@ export default function(component) {
   append(repeatDrawer,repeatTitle,repeatModes,repeatDescription,repeatSettings,repeatProgress,repeatFooter);
   const repeatHeader=CE("div","am-player-actions");append(repeatHeader,playNow,repeatToggle);
   append(sharedAudio,repeatHeader,repeatDrawer,audioPanel);
-  const repeatLimit=()=>reciterUnlimited?Infinity:reciterRepeatTotal;
+  const repeatLimit=()=>reciterUnlimited&&reciterRepeatMode!=="off"?Infinity:reciterRepeatTotal;
+  let reciterEndArmed=false;
+  function syncNativeRepeat(){
+    // Safari can loop a single MP3 without repeatedly tearing down playback.
+    audio.loop=reciterUnlimited&&(reciterRepeatMode==="current"||reciterRepeatMode==="each"||(reciterRepeatMode==="range"&&playlist.length===1));
+  }
   function paintRepeat(){
     for(const [mode,b] of Object.entries(repeatChoices)){b.classList.toggle("am-on",mode===reciterRepeatMode);b.setAttribute("aria-pressed",String(mode===reciterRepeatMode));}
     const enabled=reciterRepeatMode!=="off";
@@ -263,7 +270,7 @@ export default function(component) {
     const current=Number(meta.a)+playingIndex;
     const rangeText=Number(meta.a)===Number(meta.end)?"Ayah "+meta.a:"Ayahs "+meta.a+"–"+meta.end;
     repeatDescription.textContent=reciterRepeatMode==="current"?"Repeat the current ayah, then stop.":reciterRepeatMode==="each"?(reciterUnlimited?"Repeat the current ayah continuously; choose Range for continuous whole-passage playback.":"Repeat every ayah before moving to the next.") :reciterRepeatMode==="range"?"Repeat the whole selected passage: "+rangeText+".":"Play the selected passage once.";
-    const status=enabled?(reciterRepeatMode==="range"?"Range":"Ayah "+current)+" · play "+reciterPass+" of "+(reciterUnlimited?"∞":reciterRepeatTotal):rangeText+" · repeat off";
+    const status=enabled?(reciterRepeatMode==="range"?"Range":"Ayah "+current)+(reciterUnlimited?" · ∞ Continuous repeat":" · play "+reciterPass+" of "+reciterRepeatTotal):rangeText+" · repeat off";
     if(repeatProgress.textContent!==status)repeatProgress.textContent=status;
   }
   function playReciterSafely(message){
@@ -277,6 +284,7 @@ export default function(component) {
   }
   function seekReciter(index,play){
     if(!playlist.length||reciterDisposed)return;
+    reciterEndArmed=false;
     clearReciterHighlight();
     const next=Math.max(0,Math.min(playlist.length-1,index));
     const same=next===playingIndex;
@@ -289,7 +297,7 @@ export default function(component) {
   }
   function configureRepeat(mode,resetRange=true){
     const wasPlaying=!audio.paused&&!audio.ended;
-    reciterRepeatMode=mode;reciterPass=1;
+    reciterRepeatMode=mode;reciterPass=1;syncNativeRepeat();
     if(mode==="range"&&resetRange&&playlist.length)seekReciter(0,wasPlaying);
     paintRepeat();
   }
@@ -311,7 +319,7 @@ export default function(component) {
     // A deliberate individual-ayah request should not count a partial range
     // as a complete repeated passage.
     if(reciterRepeatMode!=="off")reciterRepeatMode="current";
-    reciterPass=1;seekReciter(index,true);
+    reciterPass=1;syncNativeRepeat();seekReciter(index,true);
   }
   repeatToggle.disabled=!playlist.length;
   paintRepeat();
@@ -1167,7 +1175,12 @@ export default function(component) {
   const repaintPlayback=()=>{lastPlaybackUiKey="";showPlaybackPosition();};
   audio.onloadedmetadata=repaintPlayback;
   audio.onseeked=repaintPlayback;
-  audio.ontimeupdate=showPlaybackPosition;
+  audio.ontimeupdate=()=>{
+    // Arm completion only after a real playback has advanced, not a stale
+    // ended/playing event from the previous source on Safari.
+    if(!audio.paused&&!audio.ended&&!audio.seeking&&audio.currentTime>0)reciterEndArmed=true;
+    showPlaybackPosition();
+  };
   audio.onplaying=()=>{if(!audio.paused){repaintPlayback();if(playbackFrame===null)playbackFrame=requestAnimationFrame(playbackFollowFrame);}};
   // No subtree observer: updating the player caption inside the reader would
   // retrigger it indefinitely and starve Safari of rendering/audio events.
@@ -1189,7 +1202,10 @@ export default function(component) {
     }
   };
   audio.onended=()=>{
-    if(reciterDisposed||!playlist.length)return;
+    if(reciterDisposed||!playlist.length||audio.loop||!reciterEndArmed||!audio.ended||audio.seeking)return;
+    // Ignore duplicate completion events and events from a source already reset.
+    if(!Number.isFinite(audio.duration)||audio.duration<=0||audio.currentTime<audio.duration-.05)return;
+    reciterEndArmed=false;
     if(live||recitation.querySelector(".nurani-live,.nurani-starting")){clearReciterHighlight();return;}
     const next=nextReciterPass(reciterRepeatMode,repeatLimit(),playingIndex,reciterPass,playlist.length);
     reciterPass=next.pass;
@@ -1980,7 +1996,7 @@ export default function(component) {
     Promise.resolve().then(()=>{if(!live&&!starting)void micButton.onclick()});
   }
   return ()=>{
-    reciterDisposed=true;audio.onended=null;
+    reciterDisposed=true;reciterEndArmed=false;audio.loop=false;audio.onended=null;
     document.removeEventListener("visibilitychange",resumeVisiblePlayback);
     disposeRecitation?.();
     clearTimeout(revealTimer);
