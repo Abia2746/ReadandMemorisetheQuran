@@ -280,11 +280,18 @@ def add_inventory(name, surah, first, last, strength="steady", *, day=None):
     return {"ok":True,"message":f"{added} previously memorised ayahs added. Existing review history preserved."}
 
 
+def _schedule_for(verse, stamp, schedules, day):
+    if verse in schedules:
+        return schedules[verse]
+    learned=dt.date.fromisoformat(_initial_due(stamp))-dt.timedelta(days=1)
+    return (2 if (day-learned).days>7 else 0,_initial_due(stamp))
+
+
 def _review_queue(complete, schedules, day, capacity):
     due=[]
     today=day.isoformat()
     for verse,stamp in complete.items():
-        stage,when=schedules[verse] if verse in schedules else (0,_initial_due(stamp))
+        stage,when=_schedule_for(verse,stamp,schedules,day)
         if when<=today:
             due.append((when,stage,verse))
     due.sort()
@@ -325,7 +332,7 @@ def _forecast(config, remaining, complete, schedules, day, deadline, finished=Fa
                     "new_count":len(plan["new"]),"review_count":len(plan["recent"])+len(plan["older"]),
                     "completed_today":bool(finished and i==0)})
         for v in plan["recent"]+plan["older"]:
-            stage=min(review.get(v,(0,""))[0]+1,len(REVIEW_DAYS)-1)
+            stage=min(_schedule_for(v,known[v],review,date)[0]+1,len(REVIEW_DAYS)-1)
             review[v]=(stage,(date+dt.timedelta(days=REVIEW_DAYS[stage])).isoformat())
         for v in plan["new"]:
             known[v]=date.isoformat();review[v]=(0,(date+dt.timedelta(days=1)).isoformat())
@@ -385,6 +392,9 @@ def get_state(name:str, *, day:dt.date|None=None, forecast=True):
     minutes=config["minutes"];review=config["review_minutes"]
     overload=bool(remaining and (not days_left or required>plan["capacity"] or plan["reduced"]))
     calendar_days=_forecast(config,remaining,complete,schedules,day,deadline,already_done) if saved and forecast else []
+    if calendar_days and already_done:
+        calendar_days[0]["new"]=today_ranges
+        calendar_days[0]["new_count"]=sum(r["to"]-r["from"]+1 for r in today_ranges)
     inventory=_format_ranges(sorted(complete))
     total_memorised=len(complete)
     due_count=plan["due"]
