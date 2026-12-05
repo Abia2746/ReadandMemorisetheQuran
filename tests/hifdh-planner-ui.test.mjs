@@ -12,6 +12,9 @@ class Node{
   }
   appendChild(x){this.children.push(x);return x}
   replaceChildren(...xs){this.children=xs}
+  insertBefore(x,b){this.children.splice(this.children.indexOf(b),0,x);return x}
+  addEventListener(name,fn){this["on"+name]=fn}
+  classList={toggle:()=>{}};
   setAttribute(k,v){this.attrs[k]=v}
   get childNodes(){return this.children}
 }
@@ -38,7 +41,10 @@ const state={
     goal:"whole",surah:2,months:24,weekdays:[0,1,2,3,4,5],
     minutes:35,review_minutes:15,time:"18:30",remind_before:10,focus:true
   },
+  total_memorised:50,inventory:[{surah:2,from:1,to:50,label:"Al-Baqarah 2:1–50"}],
+  calendar_days:[{date:"2026-11-19",study:true,new:[{surah:2,from:20,to:30,label:"Al-Baqarah 2:20–30"}],sabqi:[],manzil:[],new_count:11,review_count:0},{date:"2026-12-01",study:true,new:[],sabqi:[{surah:2,from:20,to:25,label:"Al-Baqarah 2:20–25"}],manzil:[],new_count:0,review_count:6}],
   today_ranges:[{surah:2,from:20,to:30,label:"Al-Baqarah 2:20–30"}],
+  sabqi_ranges:[{surah:2,from:1,to:3,label:"Al-Baqarah 2:1–3"}],
   surahs:[
     {n:1,name:"Al-Fatihah",count:7},
     {n:2,name:"Al-Baqarah",count:286},
@@ -56,6 +62,12 @@ assert.ok(all(panel).some(n=>n.textContent==="Noor's Hifdh Journey"),"Noor headi
 assert.ok(all(panel).some(n=>n.textContent==="Noor's daily advice"),"personal Noor advice shown");
 const save=all(panel).find(n=>n.tag==="button"&&n.textContent==="Save my updated plan");
 assert.ok(save);
+assert.ok(all(panel).some(n=>n.textContent==="Hifdh calendar"));
+const inventoryButton=all(panel).find(n=>n.tag==="button"&&n.textContent==="✧ Add memorised passage");
+inventoryButton.onclick();assert.equal(events.at(-1).value.action,"inventory");assert.equal(events.at(-1).value.first,1);assert.equal(events.at(-1).value.last,286);
+const recall=all(panel).find(n=>n.tag==="button"&&n.textContent==="Recalled unaided");recall.onclick();assert.equal(events.at(-1).value.action,"review_range");assert.equal(events.at(-1).value.rating,"recalled");
+const open=all(panel).find(n=>n.tag==="button"&&n.textContent==="Memorise 30");open.onclick();assert.equal(events.at(-1).value.action,"open_passage");assert.equal(events.at(-1).value.first,30);
+const next=all(panel).find(n=>n.attrs["aria-label"]==="Next month");next.onclick();assert.ok(all(panel).some(n=>n.textContent==="December 2026"));
 save.onclick();
 assert.equal(events.at(-1).key,"plan_action");
 assert.equal(events.at(-1).value.action,"save");
