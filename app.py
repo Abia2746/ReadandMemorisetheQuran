@@ -55,7 +55,7 @@ def _load_studio(source_mtime):
 
 
 _studio_root = pathlib.Path(__file__).resolve().parent
-_studio_dependencies = ("studio_ui.py", "studio.js", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
+_studio_dependencies = ("hifdh_planner.py", "studio_ui.py", "studio.js", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
 _studio_revision = tuple((_studio_root / name).stat().st_mtime_ns for name in _studio_dependencies)
 render_studio = _load_studio(_studio_revision)
 
@@ -1245,8 +1245,8 @@ def _on_surah_change():
 
 review_target = st.session_state.pop("_am_review_target", None)
 if review_target:
-    st.session_state.quran_nav_surah, st.session_state.quran_nav_start = review_target
-    st.session_state.quran_nav_end = review_target[1]
+    st.session_state.quran_nav_surah, st.session_state.quran_nav_start = review_target[:2]
+    st.session_state.quran_nav_end = review_target[2] if len(review_target) == 3 else review_target[1]
 st.session_state.setdefault("quran_nav_surah", int(st.session_state.surah))
 st.session_state.setdefault("quran_nav_start", int(st.session_state.ayah))
 st.session_state.setdefault("quran_nav_end", int(st.session_state.end_ayah))
