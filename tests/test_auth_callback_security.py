@@ -41,7 +41,7 @@ class FakeRequests:
         return next(self.replies)
 
 
-def call_verify(responses):
+def call_verify(responses, refresh='r' * 50):
     transport = FakeRequests(responses)
     fn_ast = ast.Module(body=[FUNC], type_ignores=[])
     scope = {"requests": transport}
@@ -49,7 +49,7 @@ def call_verify(responses):
     fake_config = types.ModuleType("supabase_auth")
     fake_config._settings = lambda: ("https://example.supabase.co", "publishable")
     with patch.dict(sys.modules, {"supabase_auth": fake_config}):
-        result = scope["_verify_credentials"]("a" * 50, "r" * 50)
+        result = scope["_verify_credentials"]("a" * 50, refresh)
     return result, transport.calls
 
 
@@ -63,6 +63,29 @@ class VerifyCredentialsTests(unittest.TestCase):
         ])
         self.assertEqual(account["user_id"], "user-1")
         self.assertEqual(len(calls), 1)
+
+    def test_short_opaque_refresh_token_accepted_after_server_verification(self):
+        account, calls = call_verify([
+            Response(200, {"id": "user-1", "email_confirmed_at": "2026-12-05",
+                           "user_metadata": {"full_name": "Example Learner"}})
+        ], refresh="abc123xyz789")
+        self.assertEqual(account["refresh_token"], "abc123xyz789")
+        self.assertEqual(account["display_name"], "Example Learner")
+        self.assertEqual(len(calls), 1)
+
+    def test_short_rotated_refresh_token_accepted(self):
+        account, calls = call_verify([
+            Response(401),
+            Response(200, {"access_token": "n" * 60, "refresh_token": "short123456"}),
+            Response(200, {"id": "user-2", "email_confirmed_at": "2026-12-05"}),
+        ])
+        self.assertEqual(account["refresh_token"], "short123456")
+        self.assertEqual([method for method, _ in calls], ["GET", "POST", "GET"])
+
+    def test_empty_refresh_token_rejected(self):
+        account, calls = call_verify([], refresh="")
+        self.assertIsNone(account)
+        self.assertEqual(calls, [])
 
     def test_unconfirmed_email_denied(self):
         account, calls = call_verify([
