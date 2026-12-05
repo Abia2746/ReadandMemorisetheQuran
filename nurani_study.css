@@ -66,3 +66,5 @@
 .am-app .am-repeat-drawer button:not(:disabled):active,.am-app .am-repeat-toggle:not(:disabled):active{transform:scale(.97)}
 .am-app .am-repeat-drawer :is(button,input):focus-visible,.am-app .am-repeat-toggle:focus-visible{outline:2px solid #F5E0A0;outline-offset:3px}
 @media(max-width:540px){.am-app .am-repeat-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.am-app .am-repeat-drawer{padding:10px}.am-app .am-player-actions{gap:6px}.am-app .am-player-actions>.am-button{font-size:12px;padding:8px}}
+
+.am-app.am-sanctuary-mode .am-stage{max-width:none;padding:0 4px 16px}.am-app.am-sanctuary-mode .am-lounge-entry{width:100%;min-width:0}.am-app .am-room-result{margin:8px 14px;padding:10px 16px;border:1px solid #D4AF6A88;border-radius:16px;background:linear-gradient(145deg,#FFFFFF18,#0B3A3380);color:#F5E0A0;text-align:center;font:600 13px/1.4 system-ui}
