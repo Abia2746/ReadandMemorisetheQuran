@@ -18,7 +18,7 @@ from prayer_clock import room_prayer_times, CITIES
 from hifdh_planner import get_state as hifdh_state, save_plan as hifdh_save, finish_today as hifdh_finish, build_calendar as hifdh_calendar
 
 from recording_bundle import load_recording_bundle
-from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local
+from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local, add_inventory, review_range
 
 _ROOT = Path(__file__).resolve().parent
 SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
@@ -207,6 +207,18 @@ def render_studio(
                     if not isinstance(settings, dict):
                         raise ValueError("Invalid study plan.")
                     response = hifdh_save(plan_profile, settings)
+                elif action == "inventory":
+                    response = add_inventory(plan_profile, plan_action.get("surah"), plan_action.get("first"), plan_action.get("last"), plan_action.get("strength"))
+                elif action == "review_range":
+                    response = review_range(plan_profile, plan_action.get("surah"), plan_action.get("first"), plan_action.get("last"), plan_action.get("rating"))
+                elif action == "open_passage":
+                    s, first, last = (plan_action.get(k) for k in ("surah", "first", "last"))
+                    if type(s) is not int or not 1<=s<=114 or type(first) is not int or type(last) is not int or not 1<=first<=last<=AYAHS[s]:
+                        raise ValueError("Invalid study passage.")
+                    # The reader is limited to ten ayahs per session.
+                    st.session_state["_am_review_target"] = (s, first, min(last,first+9))
+                    st.session_state["_am_studio_active_tab"] = "cover" if plan_action.get("mode")=="memorise" else "read"
+                    st.rerun()
                 elif action == "open_review":
                     pending = verse_reviews(plan_profile)
                     if pending and pending[0]["due"] <= today_local().isoformat():
