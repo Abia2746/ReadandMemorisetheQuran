@@ -61,3 +61,12 @@
 
 /* Rendered scene preset retains natural image proportions. */
 .sl-approved-render{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}.sl-original-stage{inset:0 0 9%;}.sl-upgrade-section input[type=file]{font:12px system-ui;color:#F5EAD0;max-width:100%;padding:8px}.sl-upgrade-section input[type=file]::file-selector-button{background:linear-gradient(180deg,#FFF2C6,#C9A227);border:1px solid #F5E0A0;border-radius:20px;padding:8px;color:#0B2E28;font-weight:700}
+
+/* Photo-registered artwork layers, not synthetic furniture blocks. */
+.sl-original-stage .sl-photo-finish{position:absolute;inset:0;width:100%;height:100%;max-width:none;pointer-events:none;display:block}
+.sl-original-stage .sl-photo-decoration{position:absolute;height:auto;max-width:none!important;max-height:none!important;pointer-events:none;user-select:none;-webkit-user-select:none;object-fit:contain;filter:drop-shadow(0 3px 4px #07191555)}
+.sl-original-stage .sl-evening-light{isolation:isolate}
+.sl-original-stage.sl-evening-light::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 92% 84%,#ffc06c3d,transparent 35%),radial-gradient(ellipse at 13% 35%,#ffd6a025,transparent 42%),linear-gradient(180deg,#0c102333,#e2a24b0d);mix-blend-mode:screen;animation:sl-river 3s ease-in-out infinite alternate}
+.sl-upgrade-card .sl-included-note{display:block;margin:7px 0}
+.sl-decor-actions .sl-pill{flex-basis:100%}
+@media(prefers-reduced-motion:reduce){.sl-original-stage.sl-evening-light::after{animation:none}}
