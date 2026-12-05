@@ -4,6 +4,11 @@ No paid entitlement is inferred from an authenticated session.
 Only public Supabase URL/publishable key are embedded; private credentials must stay in Secrets.
 """
 import re
+import base64
+import hashlib
+import secrets
+from urllib.parse import urlencode
+from html import escape
 import time
 import logging
 import requests
@@ -241,58 +246,81 @@ def _social_providers(url, key):
         pass
     return {}
 
+def _social_link(url, provider):
+    """Build the PKCE authorization URL on the server, not with browser crypto."""
+    if provider not in ("google", "apple", "azure"):
+        raise ValueError("Unsupported sign-in provider")
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
+    params = {
+        "provider": provider, "redirect_to": APP_REDIRECT_URL,
+        "code_challenge": challenge, "code_challenge_method": "s256",
+    }
+    if provider in ("google", "azure"):
+        params["prompt"] = "select_account"
+    if provider == "azure":
+        params["scopes"] = "email"
+    return url + "/auth/v1/authorize?" + urlencode(params), verifier
+
+
 SOCIAL_LAUNCH_JS = r"""
 export default function({parentElement, data}) {
-  const message = parentElement.querySelector("#am-social-status");
-  if (!message || !data?.provider) return;
-  if (message.dataset.launched === "true") return;
-  message.dataset.launched = "true";
-  (async () => {
+  const link = parentElement.querySelector(".am-social-link");
+  const message = parentElement.querySelector(".am-social-status");
+  if (!link || !message) return;
+  link.onclick = (event) => {
     try {
-      const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
-      const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-      const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-      const url = new URL(data.authorize);
-      url.searchParams.set("provider", data.provider);
-      url.searchParams.set("redirect_to", data.redirect);
-      url.searchParams.set("code_challenge", challenge);
-      url.searchParams.set("code_challenge_method", "s256");
-      if (data.provider === "google" || data.provider === "azure") url.searchParams.set("prompt", "select_account");
-      if (data.provider === "azure") url.searchParams.set("scopes", "email");
-      sessionStorage.setItem("al-muallim.google-pkce.v1", verifier);
-      window.location.assign(url.href);
+      // Synchronous, direct user navigation. No Web Crypto, popups or async redirect.
+      window.sessionStorage.setItem("al-muallim.google-pkce.v1", data.verifier);
+      message.textContent = "Opening secure sign-in…";
     } catch {
-      message.textContent = "Could not open the sign-in page. Please tap your provider again or use guest access.";
+      event.preventDefault();
+      message.textContent = "Your browser blocked session storage. Open Al-Mu’allim directly in Safari and allow website storage, then try again.";
     }
-  })();
+  };
+  link.href = data.href;
+  link.removeAttribute("aria-disabled");
+  message.textContent = "";
 }
 """
 
 def render_social_signin():
     url, key = _settings()
     providers = _social_providers(url, key)
-    # Native Streamlit buttons always respond, even while a provider is unconfigured.
-    for provider, label in (("google", "Continue with Google"),
-                            ("apple", "Continue with Apple"),
-                            ("azure", "Continue with Microsoft")):
+    for provider, label, bg, fg in (
+        ("google", "Continue with Google", "#F7F0DD", "#0B2E25"),
+        ("apple", "Continue with Apple", "#101615", "#F7F0DD"),
+        ("azure", "Continue with Microsoft", "#123C33", "#F7F0DD"),
+    ):
         with st.container(key="am_social_" + provider):
-            if st.button(label, key="am_social_button_" + provider, use_container_width=True):
-                # Refresh status on every deliberate click, not just on a timer.
-                _social_providers.clear()
-                available = _social_providers(url, key)
-                if not available.get(provider):
-                    st.info(label.replace("Continue with ", "") +
-                            " sign-in is not activated yet. Please use another available method or explore as a guest.")
-                else:
-                    component = st.components.v2.component(
-                        "am_social_launch_pkce_v2",
-                        html='<p id="am-social-status" role="status" aria-live="polite">Opening secure sign-in…</p>',
-                        js=SOCIAL_LAUNCH_JS)
-                    component(key="am_social_launch_" + provider, data={
-                        "provider": provider, "authorize": url + "/auth/v1/authorize",
-                        "redirect": APP_REDIRECT_URL,
-                    })
-            if not providers.get(provider):
+            if providers.get(provider):
+                href, verifier = _social_link(url, provider)
+                component = st.components.v2.component(
+                    "am_social_direct_link_" + provider + "_v3",
+                    html=(
+                        '<a class="am-social-link" role="link" aria-disabled="true" '
+                        'target="_self" rel="noreferrer" '
+                        'style="display:flex;align-items:center;justify-content:center;'
+                        'box-sizing:border-box;width:100%;min-height:54px;border:1px solid #D4AF6A;'
+                        'border-radius:13px;font:650 16px system-ui;text-decoration:none;'
+                        'cursor:pointer;background:' + bg + ';color:' + fg + '">'
+                        + escape(label) + '</a>'
+                        '<p class="am-social-status" role="status" aria-live="polite" '
+                        'style="font:12px system-ui;color:#BAA98A;margin:5px 0">Preparing secure sign-in…</p>'
+                    ),
+                    js=SOCIAL_LAUNCH_JS)
+                component(key="am_social_direct_" + provider, data={
+                    "href": href, "verifier": verifier,
+                })
+            else:
+                if st.button(label, key="am_social_button_" + provider, use_container_width=True):
+                    _social_providers.clear()
+                    if _social_providers(url, key).get(provider):
+                        st.rerun()
+                    else:
+                        st.info(label.replace("Continue with ", "") +
+                                " sign-in is not activated yet. Please use another available method or explore as a guest.")
                 st.caption("Setup pending")
 
 def render_account():
