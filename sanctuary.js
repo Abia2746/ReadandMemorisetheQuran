@@ -152,18 +152,36 @@ function mountSanctuary(host, items, navigate, profile, equipped = {}) {
   let presetData="",previewing=false;
   const previewNote=node("div","sl-decor-note");previewNote.hidden=true;room.append(previewNote);
   const presetItems=new Set(["shelf_walnut","curtains_linen","pendant_moon"]);
+  // Actual alpha-masked WebP cut from the approved room render.
+  const pendant=node("img","sl-real-pendant");
+  pendant.alt="";pendant.draggable=false;pendant.hidden=true;
+  pendant.src="data:image/webp;base64,UklGRpwIAABXRUJQVlA4WAoAAAAQAAAASQAAagAAQUxQSE4DAAABkEZt29lIX9LpeIqx1rZt27Zt27Zt27Zt2xhbKd9Fky/J+y1+RsQEEOUrfoCwOoSN/zoNwtnRIYEpce3ZkdyX+1/ShxGdEyF1EGGiZrgA9nU6JmgnmgGeF2dH2lCeGXAskAXO060AEFaLBboNAAC2aS4MSH/mNziXkQElXjj4XpcBTSMdWKY74xuU6gDOZUJn2GJ3FN2TR+Y/NgpEn5THFbowHiQezoop64okkCrMMeLJtNsM0sPbcVi4HmlAu9AZi2EDUC9ywRJ4iMqORzswlWqWMxaS5w7Nh3oEresKCmGODo9mLsXt/ASv0zyKCxkxzaWIbIZIu5gC1hrw5LlB87o8Gs9pAo1psjOWKq+B+nl7HQ6/jXY6iFiUj0PAd4kAOS1X2utVZ+z4EGQOW1reoK6CyyJBduvb1bV91WPsdMMGin7f2yqUV4WmyPIIUDz8eK8czorxod2uW0CNiVeGhCjD5xh4Jh7Umry1oAKuhYZeTgYV2640dJXLb/iDFFD5q8H+8mRYFAfqT1iZXY5sm02A0bLOn4ortlsAnF/rU+U5YQOktoUeFO7zLID2UVGKGh8Bb9pwjaSgHXZEcDaDFL5LLGCOqCUl53lALfTmJHSKw2WfrhXTTLPigg16Md0WQH4mvVjoeWyPCogVeo7tSzWx2hHYEtqL9UrDFl5fbKgZ2728Ys1jse31Eyv+Cpl9mrNYuvPIEtsScc/NyN6XkqCZaMZ1PFACaROLKqwjLyX/bUzCAgOR6jpRQHQhD5Ge7xqer804Cqd+SVhSp3gS2gzHsRzNTOjbRuG4X5HI6Dc/HsP7lho5SMD4SPXF9Hcj8ur6flRbyiw9kVvb9omqrJ8WhhD5tbX2h9nVkvZ4YTUfomhQk9UvLGpIvjmhmAdR3KP4uKuxFiWscS9PLu2SXUtU6ZSj9Ziley48+hwrUFm+3do5uVXREDeiYicP34yFqree+I7mSuMcPs4Ep+ukNGmJPQjirKeknc6IiWv5VUpidx4T0Y34Jmbbl47gdu/83lHa5rwEu0uLh78lzc9I8GtGCwBwNTNhYYMIAFjqzITCjwFSexMmhpwA+FKNDe4LAa5lYQOp8w0WuTNCt+pVdcLKcgN8mOHsxTHjrx5WUDggKAUAALAXAJ0BKkoAawA+qUadSiYjoqGr+dtAwBUJQBpcuBgdf3260AHpp3AG3/wIB/QO0vvX8wYJ4zA3GWtwTnhTmVM/71x7BC32yXGz2Slp8Gv6M9FXyaJnVjBATSmccVrPRrqy4bIuV0idLjhfqX4xYlcY3WqN+FHI2bg7xgnc/Qx3XF6Cb78i8j4IWLceOUoCjJGauS5a/4ngszH96MC0iNfj5wuN750nLuUgtzV9P/CHzYAMjEH3qYscC3J55QYby9oL7zh7AAD+/PhRndu7b/JD72b+174gCf8vQ94Mo6jYu1AV0GaX/j8Vo5Ve9wUtcvNEnHT2Yng3aisL1mj9LNQjbP9QMDF1xJSLq9L8rOistm+exEINjoHHUG8NuTj18YiysBG9WChLM0c4FjR84VQsonxCa/qBUmWg75opW86P2e/TMhRREp5jibsb1kQvDWLvDaqYfIsBNyyf6qDVUhx+EYbxgr8iw4PsEkzE/wBR0Br+lpuewkSGuvtxFpy5G2rr6TJ4A2p2eusmxmvy6+G5TQ2oHeZavbwbNdci1USHQL+g8PXdH0XH/k/IOpdbFIuq9/RUXVz6UTDyizIuDmFHNbEhtmGuniSZf9J2NcceNVSoUKHWjngZrRSOZvADo7Ow/eSBF5xdKvqSseARMPnmY0BflDevLd7DD/x0cyHaKSqgDM0EF2Mw+Q0oJO9Oh2xROKt3SMllseS53d+JOg6R7dsWQ5mKp2Yxs/ik35ztbHS7g58FMLZqRoKQojIXWHOJuju6nOPElPkEFr+86vHg1xH2I+uxuXU0EZEehHqncyUwNdIUa9E3Q+2nYZDcCJ9C//c0lx7W1o3BX6JW0xzO3e5DuPy3i5hjHQrnnkObpvF/b3XtC7osqHY+vnhhPNU7T+7B1u6eVhYYB1hrj9jBZVi8dzgvw4AQivLzkg+oONGo0CS8nxxnIs1QlvtrhoZGgqG7ohcMNdnjdytlu8PdjNCMzuow7NZgMc0gtuoaOhh5UO+d7i4kKRoMxhVOvz/smYgdBR5FcohmC/T622UtU3N869Ui8EU8arehGnmIKK0qCXb2qA5v+fEQA38DbEq8vIBhwjWovqrmgpeBvwRQTd9qFkP5B/rj/1Zmxd/CNbzDaSf4P0JQm7VgcQS10f4YC0J8xdYzfHY6eewN53NzwPguvvRdPZA3X/yXIqjSnKvfSNkFkF7bl92SFbtQhnIjEvtjcWY4e3A0DlrZzLo/WicH+9NAz8DyUMXvgou2ATQQx4ZAeBM/SofF+1vPh8+br8H8D9Gei02lHmh0cckSMJ/mzWJyRp5VBK3w0tEdjmd7i7XWRpEs3+tGGbkcRiKfGp4eU9FouB2NhB/dQAaaB4kcN7M5p3qOD+Wa3ev1YfwMPpgzYrEVii14HMWs4ZMWmSe5Ta86f9IspjZseE43lnmg/c7kZqkssPTtAaeULp6zG59pvZNaHwMpSN3OenTCvy3BAnpRotbtmjlhrsU2bEXDxkprba/JocEaQOstXhF4apOW0JrpcuDmyBcbUzuafH4+YAc9EDsheEr3KAp0+OuQirRYc6P4FnrtKe2SuaphgXvHMwHffRN2/bokEuAHC255pCXTA9c1q6LwnBq0MaWUl00NnDLQ4yQQgrF+3VXSmcmI+IqGkzD9d4UYi5uWj3vAePyRu+v65B6fo1PX6Aia2ja77rUb2CQv+1ZNYRoz3vYEo40hn+ElRs0dJ177zDww+mCM4yZLegPAZJLhUI/6+LAAAA==";
+  Object.assign(pendant.style,{position:"absolute",left:"74%",top:"0",width:"9.5%",height:"auto",pointerEvents:"none",zIndex:"2",filter:"drop-shadow(0 0 8px #f4bf6555)"});
+  stage.append(pendant);
+  let pendantPreview=false;
+  function paintPendant(){pendant.hidden=(!displayed.has("pendant_moon")&&!pendantPreview)||!preset.hidden;}
+  function showPendant(persist){
+    if(persist){displayed.set("pendant_moon",true);pendantPreview=false;}
+    else pendantPreview=true;
+    paintPendant();
+    previewNote.replaceChildren(node("span","",persist?"Golden Pendant · displayed":"Golden Pendant · preview"),button("Clear preview",()=>{pendantPreview=false;paintPendant();previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Remove pendant",()=>{displayed.delete("pendant_moon");pendantPreview=false;paintPendant();previewNote.hidden=true;renderUpgrades()},"sl-pill"));
+    previewNote.hidden=false;renderUpgrades();
+    if(matchMedia("(max-width:760px)").matches)room.scrollIntoView({block:"center"});
+  }
+
   function setPreset(active){
     preset.hidden=!active;original.hidden=active;
     if(active)preset.src=presetData;
-    resetView();
+    resetView();paintPendant();
   }
   function showDecor(item,persist){
+    if(item.id==="pendant_moon"){showPendant(persist);return;}
     if(item.category==="window"){rain="storm";weather.value=rain;rainLayer.hidden=false;return}
     if(item.category==="ambience"){lanternGlow.style.opacity=".95";return}
     if(!presetItems.has(item.id)||!presetData){previewNote.replaceChildren(node("span","","A matching rendered asset is not installed for "+item.name+". No flat placeholder will be displayed."),button("Close",()=>previewNote.hidden=true,"sl-pill"));previewNote.hidden=false;return}
     setPreset(true);previewing=!persist;
     if(persist){for(const id of presetItems)displayed.set(id,true)}
-    previewNote.replaceChildren(node("span","","Rendered interior bundle · "+(persist?"displayed":"preview")),button("Clear preview",()=>{previewing=false;setPreset(displayed.size>0);previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Restore original",()=>{displayed.clear();previewing=false;setPreset(false);previewNote.hidden=true;renderUpgrades()},"sl-pill"));
+    previewNote.replaceChildren(node("span","","Rendered interior bundle · "+(persist?"displayed":"preview")),button("Clear preview",()=>{previewing=false;setPreset(displayed.has("shelf_walnut")||displayed.has("curtains_linen"));previewNote.hidden=true;renderUpgrades()},"sl-pill"),button("Restore original",()=>{displayed.clear();pendantPreview=false;previewing=false;setPreset(false);previewNote.hidden=true;renderUpgrades()},"sl-pill"));
     previewNote.hidden=false;renderUpgrades();
   }
   const install=node("input","sl-weather");install.type="file";install.accept="image/webp,image/png,image/jpeg";install.setAttribute("aria-label","Install approved Sanctuary room artwork");
