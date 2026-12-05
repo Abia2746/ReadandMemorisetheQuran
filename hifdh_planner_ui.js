@@ -80,12 +80,12 @@ function attachHifdhJourney(component,D,ui){
   for(const m of [10,15,20,25,30,35,40,45,60,75,90,120])option(newMins,m,m+" min");
   newMins.value=String(config.minutes||35);field("New memorisation time",newMins);
   const reviewMins=CE("select","");
-  for(const m of [0,5,10,15,20,25,30,40,45,60,75,90])option(reviewMins,m,m+" min");
+  for(const m of [0,5,10,15,20,25,30,40,45,60,75,90,120,150,180])option(reviewMins,m,m+" min");
   reviewMins.value=String(config.review_minutes??15);field("Revision time",reviewMins);
   const newPace=CE("select",""),reviewPace=CE("select","");
   for(let n=1;n<=30;n++)option(newPace,n,n+" min / ayah");
-  for(let n=1;n<=10;n++)option(reviewPace,n,n+" min / ayah");
-  newPace.value=String(config.new_pace||5);reviewPace.value=String(config.review_pace||2);
+  for(const n of [10,15,20,30,45,60,90,120,180,240,300,420,600])option(reviewPace,n,n<60?n+" sec / ayah":(n/60)+" min / ayah");
+  newPace.value=String(config.new_pace||5);reviewPace.value=String(config.review_seconds||45);
   field("Estimated time to learn one ayah",newPace);field("Estimated time to recall one ayah",reviewPace);
   const estimate=CE("p","am-hifdh-note am-hifdh-live-estimate");form.appendChild(estimate);
   function paintEstimate(){
@@ -128,7 +128,7 @@ function attachHifdhJourney(component,D,ui){
     goal:goal.value,surah:Number(surah.value)||2,months:Number(months.value)||24,
     weekdays:[...days].sort((a,b)=>a-b),time:time.value||"18:30",
     minutes:Number(newMins.value)||35,review_minutes:Number(reviewMins.value),
-    remind_before:Number(lead.value),focus:Boolean(check.checked),order:order.value,new_pace:Number(newPace.value),review_pace:Number(reviewPace.value)
+    remind_before:Number(lead.value),focus:Boolean(check.checked),order:order.value,new_pace:Number(newPace.value),review_seconds:Number(reviewPace.value)
   }});
   form.appendChild(saveBtn);editor.appendChild(form);left.appendChild(editor);paintEstimate();
 
@@ -157,7 +157,7 @@ function attachHifdhJourney(component,D,ui){
   known.appendChild(CE("summary","","View all memorised passages · "+(state.inventory||[]).length+" ranges"));
   const knownList=CE("div","am-hifdh-known-list");for(const r of state.inventory||[])knownList.appendChild(CE("p","",r.label));
   if(!knownList.children.length)knownList.appendChild(CE("p","am-hifdh-note","No passages recorded yet."));
-  known.appendChild(knownList);inventory.appendChild(known);left.appendChild(inventory);
+  known.appendChild(knownList);inventory.appendChild(known);left.insertBefore(inventory,editor);
   const today=CE("div","am-hifdh-card am-hifdh-today");
   append(today,CE("div","am-hifdh-overline","Every day is a fresh beginning"),
     CE("h3","","Today's study plan"));
@@ -180,6 +180,7 @@ function attachHifdhJourney(component,D,ui){
   today.appendChild(CE("p","am-hifdh-note","Target: "+(state.deadline||"not set")+" · "+(state.days_left||0)+" planned study days remaining."));
   if(state.overload)today.appendChild(CE("p","am-hifdh-warning",
     "This deadline may require too much per study day, especially for long ayahs. Consider extending your timeline rather than rushing."));
+  if(state.maintenance_needed>state.maintenance_capacity)today.appendChild(CE("p","am-hifdh-warning","To revisit your recorded Hifdh within about 30 days, aim for a capacity of "+state.maintenance_needed+" ayahs per study day (currently "+state.maintenance_capacity+"). Adjust your time or pace based on actual recall; this is a minimum maintenance estimate."));
   if(state.unplanned_reviews)today.appendChild(CE("p","am-hifdh-warning",state.unplanned_reviews+" reviews will carry forward. "+(state.revision_priority?"New memorisation has been reduced to protect recall.":"Older due dates remain prioritised.")));
   const steps=CE("div","am-hifdh-steps");
   function step(num,description){
@@ -195,8 +196,7 @@ function attachHifdhJourney(component,D,ui){
     step("☾","Today is a rest or catch-up day. You can listen or review without pressure.");
   }else{
     
-    step("02","Listen once to a trusted reciter, then work through a few words at a time.");
-    for(const r of state.today_ranges||[])step("✦","Sabaq · "+r.label);
+    step("01","Begin with the scheduled Sabqi and Manzil below. Then listen to a trusted reciter and learn the new passage in small parts.");
     step("03","Recite without hints and review difficult sounds with a qualified teacher.");
   }
   function passageCard(r,kind,interactive=true){
