@@ -27,7 +27,8 @@ export default function(component) {
   append(brand,seal,brandText);
   const headRight=CE("div","am-head-right");
   append(headRight,
-    CE("span","am-chip","✧ "+String(meta.xp||0)+" XP"),
+    CE("span","am-chip","✧ "+String(D.room?.xp??meta.xp??0)+" XP"),
+    CE("span","am-chip","◈ "+String(D.room?.coins??0)+" coins"),
     CE("span","am-chip","✺ "+String(meta.streak||0)+" day streak"));
   append(header,brand,headRight);
   const app=CE("section","am-app");
@@ -63,6 +64,7 @@ export default function(component) {
   hero.appendChild(subtitle);
   hero.appendChild(CE("div","am-ornament","✦ ── ✦"));
   app.appendChild(hero);
+  if(D.roomMessage){const notice=CE("div","am-room-result",D.roomMessage);notice.setAttribute("role","status");app.appendChild(notice);}
   const stage=CE("div","am-stage");
   app.appendChild(stage);
   const layout=CE("div","am-layout");
@@ -848,6 +850,7 @@ export default function(component) {
     const integrated=typeof mountRecitation==="function";
     const memorising=integrated && (tab==="cover"||tab==="read");
     app.classList.toggle("nurani-mode",memorising);
+    app.classList.toggle("am-sanctuary-mode",tab==="room");
     sharedAudio.hidden=tab==="room";lastPlaybackUiKey="";
     recitation.hidden=!memorising;
     if(disposeRecitation&&(!memorising||mountedReaderTab!==tab)){stage.prepend(sharedAudio);disposeRecitation();disposeRecitation=null;mountedReaderTab=null;recitation.replaceChildren()}
@@ -856,7 +859,7 @@ export default function(component) {
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
         countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("listen"),
-        passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar,onRecordingStart:()=>{audio.pause();stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));}});
+        passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar,completedRecording:D.completedRecording, onRecordingComplete:result=>component.setTriggerValue("room_action",{...result,action:"live_recording",tab}),onRecordingStart:()=>{audio.pause();stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));}});
       mountedReaderTab=tab;
       const toolbar=recitation.querySelector(".recite-toolbar");if(toolbar)toolbar.after(sharedAudio);
     }
