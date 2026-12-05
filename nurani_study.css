@@ -68,3 +68,46 @@
 @media(max-width:540px){.am-app .am-repeat-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.am-app .am-repeat-drawer{padding:10px}.am-app .am-player-actions{gap:6px}.am-app .am-player-actions>.am-button{font-size:12px;padding:8px}}
 
 .am-app.am-sanctuary-mode .am-stage{max-width:none;padding:0 4px 16px}.am-app.am-sanctuary-mode .am-lounge-entry{width:100%;min-width:0}.am-app .am-room-result{margin:8px 14px;padding:10px 16px;border:1px solid #D4AF6A88;border-radius:16px;background:linear-gradient(145deg,#FFFFFF18,#0B3A3380);color:#F5E0A0;text-align:center;font:600 13px/1.4 system-ui}
+
+/* Hifdh Journey: frosted jade calendar and exact passage assignments. */
+.am-app .am-hifdh{--hb:#F5E0A0;--hn:#C6DFD0}
+.am-app .am-hifdh-inventory-total{display:block;font:600 clamp(20px,3vw,30px) Georgia,serif;color:#F5E0A0;margin:12px 0}
+.am-app .am-hifdh-heading{background:radial-gradient(ellipse at 50% 0%,#8CE0BB26,transparent 70%);padding:24px 12px 28px}
+.am-app .am-hifdh-card h3{color:#F5EAD0}
+.am-app .am-hifdh-inventory .am-hifdh-form>.am-button{min-height:44px}
+.am-app .am-hifdh-known{margin-top:16px;border:1px solid #D4AF6A66;border-radius:16px;padding:12px;color:#F5EAD0;background:#FFFFFF09}
+.am-app .am-hifdh-known summary{cursor:pointer;color:#F5E0A0;line-height:1.5}
+.am-app .am-hifdh-known-list{max-height:220px;overflow:auto;overscroll-behavior:contain}
+.am-app .am-hifdh-known-list p{margin:8px 0;font:13px/1.5 system-ui;color:#D2E8DA}
+.am-app .am-hifdh-live-estimate,.am-app .am-hifdh-warning{background:linear-gradient(145deg,#F5E0A01A,#06231F77)!important;border:1px solid #D4AF6A77;border-radius:14px;padding:12px;color:#F5EAD0!important;line-height:1.6}
+.am-app .am-hifdh-task-list,.am-app .am-hifdh-calendar-detail{display:grid;gap:10px;margin:12px 0}
+.am-app .am-hifdh-passage{display:flex;flex-direction:column;gap:9px;padding:13px;border:1px solid #D4AF6A70;border-radius:18px;background:radial-gradient(ellipse at 0% 0%,#CBF9DE30,transparent 80%),linear-gradient(145deg,#FFFFFF14,#0B3A3380);box-shadow:inset 0 1px 3px #F5EAD044,0 6px 16px #001A1833}
+.am-app .am-hifdh-passage strong{font:600 16px/1.45 Georgia,serif;color:#F5EAD0;overflow-wrap:anywhere}
+.am-app .am-hifdh-new{border-color:#E8C97AAA}
+.am-app .am-hifdh-sabqi{border-color:#8CDBC3AA}
+.am-app .am-hifdh-manzil{border-color:#B8C6E2AA}
+.am-app .am-hifdh-ratings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.am-app .am-hifdh-ratings .am-button,.am-app .am-hifdh-passage>.am-button{min-height:44px;font-size:11px;white-space:normal;line-height:1.4;padding:8px}
+.am-app .am-hifdh-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0}
+.am-app .am-hifdh-calendar-nav strong{font:600 20px Georgia,serif;color:#F5E0A0;text-align:center}
+.am-app .am-hifdh-calendar-nav .am-button{min-height:44px;min-width:44px;border-radius:50%;font-size:23px}
+.am-app .am-hifdh-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.am-app .am-hifdh-week-label{font:600 10px/1.5 system-ui;text-align:center;color:#D4AF6A}
+.am-app .am-hifdh-calendar-day{appearance:none;min-width:0;min-height:46px;padding:5px 2px;display:grid;place-items:center;gap:2px;cursor:pointer;background:linear-gradient(145deg,#FFFFFF17,#06231F80);border:1px solid #D4AF6A55;color:#F5EAD0;border-radius:12px;font:600 13px system-ui;box-shadow:inset 0 1px 2px #F5EAD033}
+.am-app .am-hifdh-calendar-day[aria-pressed=true]{background:linear-gradient(180deg,#F5E0A0,#E8C97A 35%,#C9A227 70%,#A8862E);color:#06231F;border-color:#F5E0A0;box-shadow:inset 0 2px 0 #FFFFFFCC,0 4px 14px #D4AF6A66}
+.am-app .am-hifdh-calendar-day:disabled{opacity:.25;cursor:default}
+.am-app .am-calendar-rest{opacity:.7}
+.am-app .am-calendar-complete{border-color:#A0E9B9}
+.am-app .am-calendar-dots{display:flex;justify-content:center;gap:4px;min-height:6px}
+.am-app .am-calendar-dots i{height:6px;width:6px;border-radius:50%;display:block}
+.am-app .am-dot-new{background:#E8C97A;box-shadow:0 0 5px #E8C97A}
+.am-app .am-dot-review{background:#80DFC0;box-shadow:0 0 5px #80DFC0}
+.am-app .am-hifdh-calendar-day[aria-pressed=true] .am-dot-new{background:#5F4A13}
+.am-app .am-hifdh-calendar-day[aria-pressed=true] .am-dot-review{background:#0B6046}
+.am-app .am-hifdh-calendar-detail{max-height:620px;overflow:auto;overscroll-behavior:contain;padding-right:2px}
+.am-app .am-hifdh-calendar-detail h3{margin:8px 0 0}
+.am-app .am-hifdh-source{display:block;padding:7px 0;color:#E8C97A;text-decoration:underline;font:12px/1.5 system-ui}
+.am-app .am-hifdh-toast{background:#103B34!important;border-color:#D4AF6A88;color:#F5EAD0}
+.am-app .am-hifdh .am-button:disabled{opacity:.45}
+.am-app .am-hifdh-calendar-day:focus-visible{outline:2px solid #F5E0A0;outline-offset:2px}
+@media(max-width:580px){.am-app .am-hifdh-calendar-grid{gap:3px}.am-app .am-hifdh-calendar-day{min-height:42px;border-radius:9px}.am-app .am-hifdh-ratings{grid-template-columns:1fr}.am-app .am-hifdh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
