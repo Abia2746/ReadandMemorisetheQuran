@@ -25,7 +25,7 @@ if getattr(_planner, "_LOADED_SOURCE_MTIME", None) != _planner_revision:
 from hifdh_planner import get_state as hifdh_state, save_plan as hifdh_save, finish_today as hifdh_finish, build_calendar as hifdh_calendar
 
 from recording_bundle import load_recording_bundle
-from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local, add_inventory, review_range
+from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local, add_inventory, review_range, remove_inventory
 
 _ROOT = Path(__file__).resolve().parent
 SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
@@ -216,6 +216,10 @@ def render_studio(
                     response = hifdh_save(plan_profile, settings)
                 elif action == "inventory":
                     response = add_inventory(plan_profile, plan_action.get("surah"), plan_action.get("first"), plan_action.get("last"), plan_action.get("strength"))
+                elif action == "remove_inventory":
+                    if plan_action.get("confirmed") is not True:
+                        raise ValueError("Confirm the removal first.")
+                    response = remove_inventory(plan_profile, plan_action.get("surah"), plan_action.get("first"), plan_action.get("last"))
                 elif action == "review_range":
                     response = review_range(plan_profile, plan_action.get("surah"), plan_action.get("first"), plan_action.get("last"), plan_action.get("rating"))
                 elif action == "open_passage":
