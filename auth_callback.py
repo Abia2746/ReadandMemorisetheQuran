@@ -6,88 +6,95 @@ Supabase Auth validates every received token before the browser persists it.
 Do not log email callback fragments or bearer/refresh tokens.
 """
 import re
+import hashlib
+import secrets
 import requests
 import streamlit as st
 
 MAGIC_LINK_JS = r"""
 export default function({setTriggerValue, data}) {
   const key = "al-muallim.preview-auth.v1";
+  const pkceKey = "al-muallim.google-pkce.v1";
   const active = data?.session;
   const clear = !!data?.clear;
-  const fingerprint = (v) => typeof v === "string" && v.length ? v.slice(-16) : "";
+  const ticket = data?.ticket;
+  function report(status) {
+    const marker = ticket + ":" + status;
+    if (window.__amAuthStatus === marker) return;
+    window.__amAuthStatus = marker;
+    setTriggerValue("auth_status", {ticket, status});
+  }
+  function storage() {
+    try { return window.localStorage; } catch { return null; }
+  }
+  const store = storage();
+  if (clear) {
+    try { store?.removeItem(key); } catch {}
+    try { sessionStorage.removeItem(pkceKey); } catch {}
+    window.__amAuthPending = null;
+    window.__amRestoreAttempted = null;
+    report("cleared");
+    return;
+  }
+  // Never announce authenticated readiness until the verified pair has
+  // actually been written and read back from durable same-origin storage.
+  if (active?.access_token && active?.refresh_token) {
+    try {
+      if (!store) throw Error("storage unavailable");
+      const next = JSON.stringify({access_token: active.access_token, refresh_token: active.refresh_token});
+      if (store.getItem(key) !== next) store.setItem(key, next);
+      if (store.getItem(key) !== next) throw Error("storage not saved");
+      window.__amAuthPending = null;
+      report("persisted");
+    } catch { report("storage_unavailable"); }
+    return;
+  }
   try {
-    if (clear) {
-      localStorage.removeItem(key);
-      sessionStorage.removeItem("al-muallim.google-pkce.v1");
-      window.__amRestoreAttempted = null;
-      if (!window.__amClearAcknowledged) {
-        window.__amClearAcknowledged = true;
-        setTriggerValue("storage_cleared", true);
-      }
-      return;
-    }
-    window.__amClearAcknowledged = false;
-    if (active?.access_token && active?.refresh_token) {
-      const saved = localStorage.getItem(key);
-      const next = JSON.stringify({
-        access_token: active.access_token,
-        refresh_token: active.refresh_token
-      });
-      if (saved !== next) localStorage.setItem(key, next);
-    }
-    // OAuth PKCE callback: only exchange a code with this tab's verifier.
-    const pkceKey = "al-muallim.google-pkce.v1";
     const current = new URL(window.location.href);
     const code = current.searchParams.get("code");
-    if (code || (current.searchParams.has("error") && sessionStorage.getItem(pkceKey))) {
-      const verifier = sessionStorage.getItem(pkceKey);
-      sessionStorage.removeItem(pkceKey);
+    if (code || current.searchParams.has("error")) {
+      let verifier = null;
+      try { verifier = sessionStorage.getItem(pkceKey); sessionStorage.removeItem(pkceKey); } catch {}
       for (const name of ["code", "error", "error_code", "error_description"]) current.searchParams.delete(name);
       window.history.replaceState(null, "", current.pathname + current.search + current.hash);
-      if (!active && code && verifier && /^[A-Za-z0-9_-]{43}$/.test(verifier)) {
-        setTriggerValue("oauth_code", {code, verifier});
-      } else if (!active) {
-        setTriggerValue("auth_error", "oauth_failed");
-      }
-      return;
+      if (code && verifier && /^[A-Za-z0-9_-]{43}$/.test(verifier)) {
+        window.__amAuthPending = {kind:"oauth_code", payload:{code, verifier}};
+      } else { window.__amAuthPending = {kind:"auth_error", payload:"oauth_failed"}; }
     }
-    // The Supabase verification URL returns token details in its fragment.
-    // Components v2 run in the same document, not a cross-origin iframe.
     const hash = window.location.hash;
     if (hash && (hash.includes("access_token=") || hash.includes("error="))) {
       const p = new URLSearchParams(hash.slice(1));
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       if (p.get("error")) {
-        localStorage.removeItem(key);
-        setTriggerValue("auth_error", p.get("error_code") === "otp_expired" ? "expired" : "failed");
-        return;
+        window.__amAuthPending = {kind:"auth_error",payload:p.get("error_code")==="otp_expired"?"expired":"failed"};
+      } else if (p.get("access_token") && p.get("refresh_token") && (p.get("token_type")||"").toLowerCase()==="bearer") {
+        window.__amAuthPending = {kind:"tokens",payload:{access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),source: "email_link"}};
       }
-      const access = p.get("access_token");
-      const refresh = p.get("refresh_token");
-      if (access && refresh && p.get("token_type") === "bearer") {
-        // Do not persist these unverified credentials.
-        setTriggerValue("tokens", {access_token: access, refresh_token: refresh, source: "email_link"});
-      }
+    }
+    // A callback wins over an old stored session. Keep unverified callback
+    // credentials only in page memory, not in persistent storage.
+    if (window.__amAuthPending) {
+      if (window.__amRestoreAttempted === ticket) return;
+      window.__amRestoreAttempted = ticket;
+      const pending = window.__amAuthPending;
+      setTriggerValue(pending.kind, pending.payload);
       return;
     }
-    if (active?.access_token) return;
-    const raw = localStorage.getItem(key);
-    if (!raw) return;
-    const tokens = JSON.parse(raw);
+    if (!store) { report("storage_unavailable"); return; }
+    const raw = store.getItem(key);
+    if (!raw) { report("empty"); return; }
+    let tokens;
+    try { tokens = JSON.parse(raw); } catch { store.removeItem(key); report("empty"); return; }
     if (!tokens?.access_token || !tokens?.refresh_token) {
-      localStorage.removeItem(key);
-      return;
+      store.removeItem(key); report("empty"); return;
     }
-    const id = fingerprint(tokens.refresh_token);
-    // Only one restoration attempt per credential on this page.
-    if (id && window.__amRestoreAttempted === id) return;
-    window.__amRestoreAttempted = id;
+    if (window.__amRestoreAttempted === ticket) return;
+    window.__amRestoreAttempted = ticket;
     setTriggerValue("tokens", tokens);
-  } catch {
-    localStorage.removeItem(key);
-  }
+  } catch { report("storage_unavailable"); }
 }
 """
+
 
 def _verify_credentials(access, refresh):
     """Resolve session to a verified Supabase account, refreshing if necessary."""
@@ -104,6 +111,8 @@ def _verify_credentials(access, refresh):
             headers={"apikey": key, "Content-Type": "application/json"},
             json={"refresh_token": refresh}, timeout=12,
         )
+        if renewed.status_code >= 500 or renewed.status_code == 429:
+            raise RuntimeError("Session renewal temporarily unavailable")
         if renewed.status_code != 200:
             return None
         tokens = renewed.json()
@@ -116,6 +125,8 @@ def _verify_credentials(access, refresh):
             headers={"apikey": key, "Authorization": "Bearer " + access},
             timeout=12,
         )
+    if response.status_code >= 500 or response.status_code == 429:
+        raise RuntimeError("Session verification temporarily unavailable")
     if response.status_code != 200:
         return None
     user = response.json()
@@ -157,69 +168,84 @@ def _exchange_google_code(payload):
 
 
 def accept_magic_link_tokens():
-    """Accept email callback and saved sessions; fail closed on bad credentials."""
-    from supabase_auth import _settings
+    """Wait for browser restoration/persistence before rendering account controls."""
     callback = st.components.v2.component(
-        "al_muallim_auth_bridge_verified_20261124",
+        "al_muallim_auth_bridge_verified_v4",
         html="<div aria-hidden='true' style='height:0'></div>",
         js=MAGIC_LINK_JS,
     )
     session = st.session_state.get("am_auth")
     clear = bool(st.session_state.get("am_auth_signout")
                  or st.session_state.get("am_auth_clear_storage"))
+    nonce = st.session_state.get("am_auth_handshake_nonce")
+    if not nonce:
+        nonce = secrets.token_hex(16)
+        st.session_state["am_auth_handshake_nonce"] = nonce
+    revision = hashlib.sha256((session.get("access_token","") + session.get("refresh_token","")).encode()).hexdigest() if session else "guest"
+    ticket = nonce + ":" + ("clear" if clear else revision)
     result = callback(
-        key="am_auth_verified_callback_v2",
-        data={
-            "session": {
-                "access_token": session.get("access_token"),
-                "refresh_token": session.get("refresh_token"),
-            } if session else None,
-            "clear": clear,
-        },
+        key="am_auth_verified_callback_v4",
+        data={"session": {"access_token": session.get("access_token"),
+                          "refresh_token": session.get("refresh_token")} if session else None,
+              "clear": clear, "ticket": ticket},
         on_tokens_change=lambda: None,
         on_oauth_code_change=lambda: None,
         on_auth_error_change=lambda: None,
-        on_storage_cleared_change=lambda: None,
+        on_auth_status_change=lambda: None,
     )
-    if result.storage_cleared:
-        st.session_state["am_auth_signout"] = False
-        st.session_state["am_auth_clear_storage"] = False
+    status = result.auth_status
+    if isinstance(status, dict) and status.get("ticket") == ticket:
+        st.session_state["am_auth_browser_status"] = status
+    ack = st.session_state.get("am_auth_browser_status") or {}
+    ready = ack.get("status") if ack.get("ticket") == ticket else None
+    if clear:
+        if ready == "cleared":
+            st.session_state["am_auth_signout"] = False
+            st.session_state["am_auth_clear_storage"] = False
+            st.session_state.pop("am_auth_handshake_nonce", None)
+            st.session_state.pop("am_auth_browser_status", None)
+            st.rerun()
+        st.info("Signing out securely…")
+        st.stop()
+    if session:
+        if ready == "storage_unavailable":
+            st.warning("You are signed in for this visit, but your browser blocked persistent website storage. Allow website data to stay signed in.")
+        elif ready != "persisted":
+            st.info("Securing your session…")
+            st.stop()
+        if st.session_state.pop("am_auth_return_home", False):
+            st.query_params["area"] = "home"
         return
-    if clear or session:
+    if ready in ("empty", "storage_unavailable"):
+        if ready == "storage_unavailable":
+            st.warning("Persistent browser storage is unavailable. Sign-in may not survive closing this browser.")
         return
     if result.auth_error:
-        st.query_params["area"] = "profile"
         st.session_state["am_auth_error"] = (
-            "This email link has expired or was already used. Please request a new one."
-            if result.auth_error == "expired"
-            else "Sign-in could not be completed. Please return to your account and try again."
+            "This email link has expired or was already used. Request a new link."
+            if result.auth_error == "expired" else "Sign-in could not be completed. Please try again."
         )
         st.session_state["am_auth_clear_storage"] = True
-        return
-    oauth = result.oauth_code
-    payload = result.tokens
+        st.rerun()
+    oauth, payload = result.oauth_code, result.tokens
     if not isinstance(oauth, dict) and not isinstance(payload, dict):
-        return
+        st.info("Checking your saved session…")
+        st.stop()
     try:
         if isinstance(oauth, dict):
             verified = _exchange_google_code(oauth)
         else:
-            verified = _verify_credentials(
-                payload.get("access_token"), payload.get("refresh_token")
-            )
+            verified = _verify_credentials(payload.get("access_token"), payload.get("refresh_token"))
     except (requests.RequestException, RuntimeError, ValueError):
-        st.query_params["area"] = "profile"
-        st.session_state["am_auth_error"] = (
-            "Could not reach the login service. Please try again."
-        )
-        return
+        st.warning("The sign-in service is temporarily unavailable. Your saved session has not been deleted.")
+        if st.button("Retry secure connection",key="am_auth_retry_restore"):
+            st.session_state.pop("am_auth_handshake_nonce", None)
+            st.rerun()
+        st.stop()
     if not verified:
-        st.query_params["area"] = "profile"
-        st.session_state["am_auth_error"] = (
-            "That session is invalid, unverified or expired. Request a new link."
-        )
+        st.session_state["am_auth_error"] = "Your session is no longer valid. Please sign in again."
         st.session_state["am_auth_clear_storage"] = True
-        return
+        st.rerun()
     st.session_state["am_auth"] = verified
     st.session_state["am_auth_signout"] = False
     st.session_state["am_auth_clear_storage"] = False
@@ -227,9 +253,8 @@ def accept_magic_link_tokens():
     fresh_login = isinstance(oauth, dict) or (isinstance(payload, dict) and payload.get("source") == "email_link")
     st.session_state["am_new_login"] = fresh_login
     if fresh_login:
-        st.query_params["area"] = "home"
+        st.session_state["am_auth_return_home"] = True
     st.session_state.pop("am_pending_email", None)
     st.session_state.pop("am_pending_mode", None)
     st.session_state.pop("am_auth_error", None)
-    # Render once more with the verified session so the bridge can persist it.
     st.rerun()
