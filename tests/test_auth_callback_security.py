@@ -150,7 +150,24 @@ class AuthNavigationTests(unittest.TestCase):
     def test_callback_marks_email_link_as_fresh_login(self):
         self.assertIn('source: "email_link"',SOURCE)
         self.assertIn('payload.get("source") == "email_link"',SOURCE)
-        self.assertIn('if fresh_login:\n        st.query_params["area"] = "home"',SOURCE)
+        self.assertIn('if fresh_login:\n        st.session_state["am_auth_return_home"] = True',SOURCE)
+
+
+    def test_temporary_user_endpoint_error_does_not_invalidate_saved_session(self):
+        with self.assertRaises(RuntimeError):
+            call_verify([Response(503)])
+
+    def test_temporary_refresh_error_does_not_invalidate_saved_session(self):
+        with self.assertRaises(RuntimeError):
+            call_verify([Response(401),Response(503)])
+
+    def test_restore_handshake_and_storage_acknowledgement(self):
+        self.assertIn('report("persisted")',SOURCE)
+        self.assertIn('if (store.getItem(key) !== next) throw Error("storage not saved")',SOURCE)
+        self.assertIn('elif ready != "persisted":',SOURCE)
+        self.assertIn('payload.get("ticket") == ticket',SOURCE)
+        self.assertIn('st.info("Checking your saved session…")',SOURCE)
+        self.assertIn('st.session_state["am_auth_return_home"] = True',SOURCE)
 
 
 if __name__ == "__main__":
