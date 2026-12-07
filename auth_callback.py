@@ -66,7 +66,7 @@ export default function({setTriggerValue, data}) {
       const refresh = p.get("refresh_token");
       if (access && refresh && p.get("token_type") === "bearer") {
         // Do not persist these unverified credentials.
-        setTriggerValue("tokens", {access_token: access, refresh_token: refresh});
+        setTriggerValue("tokens", {access_token: access, refresh_token: refresh, source: "email_link"});
       }
       return;
     }
@@ -188,6 +188,7 @@ def accept_magic_link_tokens():
     if clear or session:
         return
     if result.auth_error:
+        st.query_params["area"] = "profile"
         st.session_state["am_auth_error"] = (
             "This email link has expired or was already used. Please request a new one."
             if result.auth_error == "expired"
@@ -207,11 +208,13 @@ def accept_magic_link_tokens():
                 payload.get("access_token"), payload.get("refresh_token")
             )
     except (requests.RequestException, RuntimeError, ValueError):
+        st.query_params["area"] = "profile"
         st.session_state["am_auth_error"] = (
             "Could not reach the login service. Please try again."
         )
         return
     if not verified:
+        st.query_params["area"] = "profile"
         st.session_state["am_auth_error"] = (
             "That session is invalid, unverified or expired. Request a new link."
         )
@@ -221,7 +224,12 @@ def accept_magic_link_tokens():
     st.session_state["am_auth_signout"] = False
     st.session_state["am_auth_clear_storage"] = False
     st.session_state["am_cloud_loaded_for"] = None
-    st.session_state["am_new_login"] = isinstance(oauth, dict) or bool(st.session_state.get("am_pending_email"))
+    fresh_login = isinstance(oauth, dict) or (isinstance(payload, dict) and payload.get("source") == "email_link")
+    st.session_state["am_new_login"] = fresh_login
+    if fresh_login:
+        st.query_params["area"] = "home"
     st.session_state.pop("am_pending_email", None)
     st.session_state.pop("am_pending_mode", None)
     st.session_state.pop("am_auth_error", None)
+    # Render once more with the verified session so the bridge can persist it.
+    st.rerun()
