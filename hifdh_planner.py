@@ -280,6 +280,51 @@ def add_inventory(name, surah, first, last, strength="steady", *, day=None):
     return {"ok":True,"message":f"{added} previously memorised ayahs added. Existing review history preserved."}
 
 
+
+def remove_inventory(name, surah, first, last):
+    """Correct a self-reported range and its revision schedule for this profile.
+
+    Preserve all unrelated verses, plan settings and unaffected portions of
+    recorded study sessions. The next get_state call recalculates the plan.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Select a study profile.")
+    if (type(surah) is not int or not 1 <= surah <= 114
+            or type(first) is not int or type(last) is not int
+            or not 1 <= first <= last <= AYAHS[surah]):
+        raise ValueError("Choose a valid surah and ayah range.")
+    with closing(_connection()) as con, con:
+        con.execute("BEGIN IMMEDIATE")
+        args = (name, surah, first, last)
+        removed = con.execute(
+            "DELETE FROM hifdh_completed WHERE name=? AND surah=? AND ayah BETWEEN ? AND ?", args
+        ).rowcount
+        con.execute(
+            "DELETE FROM hifdh_review WHERE name=? AND surah=? AND ayah BETWEEN ? AND ?", args
+        )
+        # Session records overlapping the correction must not claim removed
+        # ayahs as today's completed work. Retain the unaffected fragments.
+        sessions = con.execute(
+            """SELECT day,scope,first_ayah,last_ayah,completed_at
+               FROM hifdh_sessions WHERE name=? AND surah=?
+               AND last_ayah>=? AND first_ayah<=?""", args
+        ).fetchall()
+        for day, scope, start, end, stamp in sessions:
+            con.execute("DELETE FROM hifdh_sessions WHERE name=? AND day=? AND scope=?",
+                        (name, day, scope))
+            fragments = [(start, min(end, first-1)), (max(start, last+1), end)]
+            for a, b in fragments:
+                if a <= b:
+                    con.execute(
+                        "INSERT INTO hifdh_sessions VALUES(?,?,?,?,?,?,?)",
+                        (name, day, uuid.uuid4().hex, surah, a, b, stamp))
+    message = (f"{removed} ayah{'s' if removed != 1 else ''} removed from your memorised record. "
+               "Your revision schedule and remaining targets have been updated."
+               if removed else "No memorised ayahs in that range. Your other progress is unchanged.")
+    # An idempotent retry can still back up the corrected snapshot.
+    return {"ok": True, "removed": removed, "message": message}
+
+
 def _schedule_for(verse, stamp, schedules, day):
     if verse in schedules:
         return schedules[verse]
