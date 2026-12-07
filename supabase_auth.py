@@ -87,6 +87,8 @@ def request_magic_link(email, create_account=True):
     _post("otp", {"email": email, "create_user": bool(create_account)},
           params={"redirect_to": APP_REDIRECT_URL})
     st.session_state["am_auth_retry_after"] = now + 90
+    st.session_state["am_verify_attempts"] = 0
+    st.session_state.pop("am_verify_backoff_until", None)
     return email
 
 
@@ -109,8 +111,8 @@ def verify_email_code(email, token):
     # one-time code validity and rate limiting.
     attempts = int(st.session_state.get("am_verify_attempts", 0))
     if attempts >= 5:
-        st.session_state["am_verify_backoff_until"] = now + 600
-        raise ValueError("Too many incorrect codes. Please try again later.")
+        st.session_state["am_verify_attempts"] = 0
+        attempts = 0
     st.session_state["am_verify_attempts"] = attempts + 1
     try:
         reply = _post("verify", {"email": email, "token": token, "type": "email"})
@@ -134,6 +136,8 @@ def verify_email_code(email, token):
     st.session_state["am_cloud_loaded_for"] = None
     st.session_state["am_new_login"] = True
     st.session_state["am_verify_attempts"] = 0
+    st.session_state.pop("am_verify_backoff_until", None)
+    st.query_params["area"] = "home"
     st.session_state.pop("am_pending_email", None)
     st.session_state.pop("am_pending_mode", None)
     return True
@@ -257,8 +261,7 @@ def _social_link(url, provider):
         "provider": provider, "redirect_to": APP_REDIRECT_URL,
         "code_challenge": challenge, "code_challenge_method": "s256",
     }
-    if provider in ("google", "azure"):
-        params["prompt"] = "select_account"
+    # Let the identity provider choose its normal account/consent flow.
     if provider == "azure":
         params["scopes"] = "email"
     return url + "/auth/v1/authorize?" + urlencode(params), verifier
@@ -410,18 +413,23 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
 
     st.caption("Recommended · Sign in or create your account in one secure step.")
     render_social_signin()
+    st.caption("If Google shows an access-denied page, open this website directly in Safari or Chrome. Google can block embedded browsers or accounts that are not authorised for this app. Email sign-in is independent.")
     if st.button("Explore as a guest", key="am_auth_guest", use_container_width=True):
+        st.session_state.pop("am_pending_email", None)
+        st.session_state.pop("am_pending_mode", None)
         st.query_params["area"] = "home"
         st.rerun()
     with st.expander("Continue with email instead",
                      expanded=bool(st.session_state.get("am_pending_email"))):
-        mode = st.segmented_control(
-            "Account mode", options=["Sign in", "Create account"],
-            default="Sign in", key="am_account_mode",
-            label_visibility="collapsed", width="stretch",
-        )
-        if not mode:
-            mode = "Sign in"
+        pending = st.session_state.get("am_pending_email")
+        if pending:
+            mode = st.session_state.get("am_pending_mode", "Sign in")
+        else:
+            mode = st.segmented_control(
+                "Account mode", options=["Sign in", "Create account"],
+                default="Sign in", key="am_account_mode",
+                label_visibility="collapsed", width="stretch",
+            ) or "Sign in"
         st.markdown(
             "<div class='am-auth-note'>" +
             ("Welcome back. We'll send a secure sign-in link to your email."
@@ -430,7 +438,9 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
             "</div>", unsafe_allow_html=True,
         )
 
-        if st.session_state.get("am_pending_email") and st.session_state.get("am_pending_mode") == mode:
+        if pending:
+            st.success("Sign-in email requested successfully. You are not signed in yet.")
+            st.write("Check your inbox and spam folder for the secure link or code.")
             st.markdown("""
     <div class="am-auth-letter"><div class="am-auth-seal" aria-hidden="true">✧</div>
     <div class="am-auth-overline">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
@@ -443,6 +453,7 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
                          use_container_width=True):
                 st.session_state.pop("am_pending_email", None)
                 st.session_state.pop("am_pending_mode", None)
+                st.query_params["area"] = "profile"
                 st.rerun()
             st.caption("If no email arrives, check Spam/Junk. Sending is rate-limited; "
                        "please do not repeatedly tap the request button.")
@@ -476,6 +487,7 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
                     st.session_state["am_pending_email"] = request_magic_link(
                         email, create_account=(mode == "Create account"))
                     st.session_state["am_pending_mode"] = mode
+                    st.query_params["area"] = "profile"
                     st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
