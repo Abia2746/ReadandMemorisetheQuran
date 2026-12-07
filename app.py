@@ -902,6 +902,11 @@ if st.session_state.get("am_auth"):
                 st.session_state.pop("am_show_welcome_for", None)
                 st.rerun()
         request_welcome_email()
+    else:
+        st.warning("Your saved session is temporarily unable to connect. It has not been signed out.")
+        if st.button("Retry secure connection", key="am_retry_connection"):
+            st.rerun()
+        st.stop()
 else:
     st.session_state.pop("am_show_welcome_for", None)
     st.session_state.setdefault("am_cloud_review_rows", [])
