@@ -59,3 +59,16 @@
 @media(max-width:910px){.am-hifdh-grid{grid-template-columns:1fr}}
 @media(max-width:580px){.am-hifdh-card{padding:15px}.am-hifdh-form{gap:10px 7px}.am-hifdh-field select,.am-hifdh-field input{font-size:11px;padding:8px}.am-hifdh-noor-photo{width:65px;height:65px}.am-hifdh-metric strong{font-size:13px}.am-hifdh-weekdays{gap:3px}.am-hifdh-day{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.am-hifdh-progress-fill{transition:none}}
+
+/* Scoped inventory corrections — preserve the existing sanctuary glass palette. */
+.am-hifdh .am-hifdh-known-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #D4AF6A33;padding:10px 0}
+.am-hifdh .am-hifdh-known-row:last-child{border-bottom:0}
+.am-hifdh .am-hifdh-known-row p{margin:0;min-width:0;overflow-wrap:anywhere;flex:1 1 130px}
+.am-hifdh .am-hifdh-known-actions{display:flex;gap:6px;flex-wrap:wrap}
+.am-hifdh .am-hifdh-known-actions button{min-height:44px;padding:8px 13px;font-size:12px}
+.am-hifdh .am-hifdh-form>.am-hifdh-remove{grid-column:1/-1}
+.am-hifdh button.am-hifdh-remove{background:rgba(125,43,44,.16)!important;border:1px solid #DCA09A99!important;color:#F7CFCA!important;min-height:44px;white-space:normal}
+.am-hifdh button.am-hifdh-remove:focus-visible{outline:2px solid #F7CFCA;outline-offset:3px}
+.am-hifdh .am-hifdh-remove-confirm{margin-top:12px;padding:14px;background:rgba(11,46,37,.9);border:1px solid #DCA09A99;border-radius:16px;color:#F7F0DD}
+.am-hifdh .am-hifdh-remove-confirm[hidden]{display:none!important}
+.am-hifdh .am-hifdh-remove-text{font:13px/1.6 system-ui;margin:0 0 8px;overflow-wrap:anywhere}
