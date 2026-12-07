@@ -176,5 +176,57 @@ class PlannerTests(unittest.TestCase):
         self.assertFalse(planner.finish_today("A learning profile")["ok"])
 
 
+    def test_remove_whole_surah_keeps_qaf_and_other_profiles(self):
+        name="A learning profile"
+        self.save(goal="whole",months=24)
+        planner.add_inventory(name,2,1,286)
+        planner.add_inventory(name,50,1,45)
+        planner.add_inventory("Another learner",2,1,286)
+        self.assertEqual(planner.get_state(name)["total_memorised"],331)
+        self.assertEqual(planner.remove_inventory(name,2,1,286)["removed"],286)
+        result=planner.get_state(name)
+        self.assertEqual(result["total_memorised"],45)
+        self.assertEqual(result["left"],6191)
+        self.assertEqual([(r["surah"],r["from"],r["to"]) for r in result["inventory"]],[(50,1,45)])
+        self.assertTrue(all(r["surah"]==50 for r in planner.verse_reviews(name)))
+        self.assertEqual(planner.get_state("Another learner")["total_memorised"],286)
+        self.assertEqual(planner.remove_inventory(name,2,1,286)["removed"],0)
+        self.assertEqual(result["config"]["goal"],"whole")
+
+    def test_partial_removal_preserves_other_ayahs_and_review_dates(self):
+        name="A learning profile"
+        planner.add_inventory(name,2,1,40)
+        before={r["ayah"]:r["due"] for r in planner.verse_reviews(name)}
+        self.assertEqual(planner.remove_inventory(name,2,21,30)["removed"],10)
+        state=planner.get_state(name)
+        self.assertEqual([(r["from"],r["to"]) for r in state["inventory"]],[(1,20),(31,40)])
+        self.assertEqual({r["ayah"]:r["due"] for r in planner.verse_reviews(name)},
+                         {a:d for a,d in before.items() if not 21<=a<=30})
+        snapshot=planner.export_cloud_snapshot(name)
+        planner.import_cloud_snapshot("Restored profile",snapshot)
+        self.assertEqual(planner.get_state("Restored profile")["inventory"],state["inventory"])
+
+    def test_removal_corrects_overlapping_session_records(self):
+        name="A learning profile"
+        self.save(surah=2)
+        planner.add_inventory(name,2,1,10)
+        with planner._connection() as con:
+            con.execute("INSERT INTO hifdh_sessions VALUES(?,?,?,?,?,?,?)",
+                        (name,"2026-11-19","0",2,1,10,"2026-11-19"))
+        planner.remove_inventory(name,2,4,7)
+        state=planner.get_state(name)
+        self.assertEqual([(r["from"],r["to"]) for r in state["today_ranges"]],[(1,3),(8,10)])
+        planner.remove_inventory(name,2,1,10)
+        self.assertFalse(planner.get_state(name)["finished_today"])
+
+    def test_invalid_removal_does_not_change_inventory(self):
+        name="A learning profile"
+        planner.add_inventory(name,2,1,5)
+        for args in [(2,0,3),(2,5,4),(2,1,287),(115,1,1),(True,1,1)]:
+            with self.assertRaises(ValueError):
+                planner.remove_inventory(name,*args)
+        self.assertEqual(planner.get_state(name)["total_memorised"],5)
+
+
 if __name__=="__main__":
     unittest.main()
