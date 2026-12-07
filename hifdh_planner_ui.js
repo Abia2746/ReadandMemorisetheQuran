@@ -143,21 +143,67 @@ function attachHifdhJourney(component,D,ui){
   for(const el of [invFirst,invLast]){el.type="number";el.min="1";el.step="1";el.inputMode="numeric";}
   for(const [v,label] of [["weak","Needs rebuilding"],["steady","Mostly retained"],["strong","Confident recall"]])option(invStrength,v,label);
   invStrength.value="steady";
-  function invBounds(){const count=Number((state.surahs||[]).find(c=>c.n===Number(invSurah.value))?.count||1);invFirst.max=invLast.max=String(count);invFirst.value="1";invLast.value=String(count);}
+  function invBounds(){const count=Number((state.surahs||[]).find(c=>c.n===Number(invSurah.value))?.count||1);invFirst.max=invLast.max=String(count);invFirst.value="1";invLast.value="1";}
   invSurah.onchange=invBounds;invBounds();
   for(const [label,control] of [["Surah",invSurah],["From ayah",invFirst],["To ayah",invLast],["Current familiarity",invStrength]]){
     const wrapper=CE("label","am-hifdh-field");append(wrapper,CE("span","",label),control);inventoryForm.appendChild(wrapper);
   }
   const whole=btn("Select entire surah","am-button"),addInv=btn("✧ Add memorised passage","am-button am-primary");
-  whole.onclick=invBounds;addInv.onclick=()=>{const first=Number(invFirst.value),last=Number(invLast.value);
+  const removeSelected=btn("Remove selected ayahs","am-button am-hifdh-remove");
+  const confirmation=CE("div","am-hifdh-remove-confirm");
+  confirmation.hidden=true;confirmation.setAttribute("role","group");
+  confirmation.setAttribute("aria-label","Confirm removal of memorised passage");
+  const question=CE("p","am-hifdh-remove-text");
+  const confirmActions=CE("div","am-hifdh-actions");
+  const cancel=btn("Cancel","am-button"),confirmRemove=btn("Confirm removal","am-button am-hifdh-remove");
+  let pendingRemoval=null;
+  function cancelRemoval(){pendingRemoval=null;confirmation.hidden=true;}
+  cancel.onclick=cancelRemoval;
+  confirmRemove.onclick=()=>{
+    if(!pendingRemoval)return;
+    const target=pendingRemoval;
+    cancelRemoval();
+    send("remove_inventory",{...target,confirmed:true});
+  };
+  append(confirmActions,cancel,confirmRemove);
+  append(confirmation,question,confirmActions);
+  function askRemoval(surah,first,last){
+    const chapter=(state.surahs||[]).find(c=>c.n===surah);
+    if(!chapter||!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>chapter.count){
+      notify("Select a valid ayah range.");return;
+    }
+    const count=(state.inventory||[]).filter(r=>r.surah===surah)
+      .reduce((n,r)=>n+Math.max(0,Math.min(last,r.to)-Math.max(first,r.from)+1),0);
+    if(!count){notify("There are no recorded ayahs in this range.");return;}
+    pendingRemoval={surah,first,last};
+    question.textContent="Remove "+count+" recorded ayah"+(count===1?"":"s")+" from "+chapter.name+" "+surah+":"+first+(last===first?"":"–"+last)+"? These ayahs will return to your unmemorised list. Other progress stays safe.";
+    confirmation.hidden=false;
+    if(typeof confirmation.scrollIntoView==="function")confirmation.scrollIntoView({block:"nearest"});
+  }
+  whole.onclick=()=>{invBounds();invLast.value=invLast.max;cancelRemoval();};
+  for(const control of [invSurah,invFirst,invLast])control.addEventListener("change",cancelRemoval);
+  addInv.onclick=()=>{const first=Number(invFirst.value),last=Number(invLast.value);
     if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>Number(invLast.max)){notify("Select a valid ayah range.");return;}
-    send("inventory",{surah:Number(invSurah.value),first,last,strength:invStrength.value});};
-  append(inventoryForm,whole,addInv);inventory.appendChild(inventoryForm);
+    cancelRemoval();send("inventory",{surah:Number(invSurah.value),first,last,strength:invStrength.value});};
+  removeSelected.onclick=()=>askRemoval(Number(invSurah.value),Number(invFirst.value),Number(invLast.value));
+  append(inventoryForm,whole,addInv,removeSelected);inventory.appendChild(inventoryForm);
   const known=CE("details","am-hifdh-known");
   known.appendChild(CE("summary","","View all memorised passages · "+(state.inventory||[]).length+" ranges"));
-  const knownList=CE("div","am-hifdh-known-list");for(const r of state.inventory||[])knownList.appendChild(CE("p","",r.label));
+  const knownList=CE("div","am-hifdh-known-list");
+  for(const r of state.inventory||[]){
+    const row=CE("div","am-hifdh-known-row");
+    const edit=btn("Edit range","am-button am-hifdh-edit-range");
+    edit.setAttribute("aria-label","Edit recorded passage "+r.label);
+    edit.onclick=()=>{cancelRemoval();invSurah.value=String(r.surah);invBounds();invFirst.value=String(r.from);invLast.value=String(r.to);
+      if(typeof invFirst.focus==="function")invFirst.focus();notify("Adjust the from/to ayahs, then choose Remove selected ayahs.");};
+    const remove=btn("Remove","am-button am-hifdh-remove");
+    remove.setAttribute("aria-label","Remove recorded passage "+r.label);
+    remove.onclick=()=>askRemoval(r.surah,r.from,r.to);
+    const actions=CE("div","am-hifdh-known-actions");
+    append(actions,edit,remove);append(row,CE("p","",r.label),actions);knownList.appendChild(row);
+  }
   if(!knownList.children.length)knownList.appendChild(CE("p","am-hifdh-note","No passages recorded yet."));
-  known.appendChild(knownList);inventory.appendChild(known);left.insertBefore(inventory,editor);
+  known.appendChild(knownList);inventory.appendChild(known);inventory.appendChild(confirmation);left.insertBefore(inventory,editor);
   const today=CE("div","am-hifdh-card am-hifdh-today");
   append(today,CE("div","am-hifdh-overline","Every day is a fresh beginning"),
     CE("h3","","Today's study plan"));
