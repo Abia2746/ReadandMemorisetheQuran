@@ -137,64 +137,41 @@ def verify_email_code(email, token):
     st.session_state["am_new_login"] = True
     st.session_state["am_verify_attempts"] = 0
     st.session_state.pop("am_verify_backoff_until", None)
-    st.query_params["area"] = "home"
+    st.session_state["am_auth_return_home"] = True
     st.session_state.pop("am_pending_email", None)
     st.session_state.pop("am_pending_mode", None)
     return True
 
 
 def ensure_session_valid():
-    """Validate or renew an existing Supabase session before private data is used."""
+    """Revalidate identity and renew expired access tokens without logging out."""
     session = st.session_state.get("am_auth")
     if not session or not session.get("access_token"):
         return False
-    url, key = _settings()
+    from auth_callback import _verify_credentials
     try:
-        response = requests.get(
-            url + "/auth/v1/user",
-            headers={"apikey": key, "Authorization": "Bearer " + session["access_token"]},
-            timeout=12,
-        )
-        if response.status_code == 401 and session.get("refresh_token"):
-            renewed = requests.post(
-                url + "/auth/v1/token",
-                params={"grant_type": "refresh_token"},
-                headers={"apikey": key, "Content-Type": "application/json"},
-                json={"refresh_token": session["refresh_token"]},
-                timeout=12,
-            )
-            if renewed.status_code == 200:
-                next_tokens = renewed.json()
-                if next_tokens.get("access_token") and next_tokens.get("refresh_token"):
-                    session["access_token"] = next_tokens["access_token"]
-                    session["refresh_token"] = next_tokens["refresh_token"]
-                    response = requests.get(
-                        url + "/auth/v1/user",
-                        headers={"apikey": key, "Authorization": "Bearer " + session["access_token"]},
-                        timeout=12,
-                    )
-        if response.status_code == 401 or response.status_code == 403:
-            st.session_state.pop("am_auth", None)
-            st.session_state["am_auth_error"] = "Your session expired. Please sign in again."
-            st.session_state["am_auth_signout"] = True
-            return False
-        if response.status_code != 200:
-            return False
-        user = response.json()
-        # Protect against a stale/revoked account and any account which has
-        # not completed email verification. Never authorize based on profile.
-        if (user.get("id") != session.get("user_id")
-                or not user.get("email_confirmed_at")):
-            st.session_state.pop("am_auth", None)
-            st.session_state["am_auth_signout"] = True
-            st.session_state["am_cloud_loaded_for"] = None
-            st.session_state["am_auth_error"] = (
-                "Please verify your email address before signing in."
-            )
-            return False
-        return True
-    except requests.RequestException:
+        verified = _verify_credentials(session.get("access_token"), session.get("refresh_token"))
+    except (requests.RequestException, RuntimeError, ValueError):
+        # Network errors, service overload and 5xx must not erase a valid session.
         return False
+    if not verified or verified["user_id"] != session.get("user_id"):
+        st.session_state.pop("am_auth", None)
+        st.session_state["am_auth_error"] = "Your session is no longer valid. Please sign in again."
+        st.session_state["am_auth_clear_storage"] = True
+        st.session_state["am_cloud_loaded_for"] = None
+        st.session_state["am_cloud_review_rows"] = []
+        st.session_state["am_profile_user"] = None
+        st.session_state["name"] = ""
+        st.session_state["results"] = {}
+        st.rerun()
+    rotated = (verified["access_token"] != session["access_token"] or
+               verified["refresh_token"] != session["refresh_token"])
+    st.session_state["am_auth"] = verified
+    if rotated:
+        # The browser bridge writes and acknowledges the rotated pair before
+        # resuming normal navigation, so an expired pair never remains saved.
+        st.rerun()
+    return True
 
 
 def _table_request(table, method="GET", payload=None, params=None, upsert=False):
@@ -401,6 +378,9 @@ div[data-testid="stDialog"] button[kind="primaryFormSubmit"] {background:linear-
                 pass
             st.session_state.pop("am_auth", None)
             st.session_state["am_auth_signout"] = True
+            st.session_state.pop("am_auth_return_home", None)
+            st.session_state.pop("am_pending_email", None)
+            st.session_state.pop("am_pending_mode", None)
             st.session_state["am_cloud_loaded_for"] = None
             st.session_state["am_cloud_review_rows"] = []
             st.session_state["am_profile_user"] = None
