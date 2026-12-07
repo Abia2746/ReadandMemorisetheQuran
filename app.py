@@ -921,13 +921,17 @@ if st.query_params.get("area") == "sanctuary":
 # Premium-feeling, accessible account entry point. Reading stays open to guests.
 from supabase_auth import render_account
 
-@st.dialog("Welcome to Al-Mu’allim", width="large")
 def _account_dialog():
-    render_account()
+    # Full-page navigation survives email form submissions and app reruns.
+    st.query_params["area"] = "profile"
+    st.rerun()
 
 
 # Default learning dashboard; query links route into the existing practice engine.
 home_area = st.query_params.get("area", "home")
+# A pending request stays on the account page, even after a full app rerun.
+if st.session_state.get("am_pending_email") and not st.session_state.get("am_auth"):
+    home_area = "profile"
 if home_area == "home":
     learner = html_escape.escape(st.session_state.name or "Learner")
     account_label = "My account" if st.session_state.get("am_auth") else "Sign in"
