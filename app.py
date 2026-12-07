@@ -908,6 +908,11 @@ else:
     if st.session_state.get("am_auth_error"):
         st.warning(st.session_state.pop("am_auth_error"))
 
+if st.query_params.get("area") == "guide":
+    from onboarding_guide import render_guide
+    render_guide()
+    st.stop()
+
 if st.query_params.get("area") == "sanctuary":
     import sanctuary_page
     _sanctuary_root = pathlib.Path(sanctuary_page.__file__).parent
@@ -964,7 +969,7 @@ if home_area == "home":
     st.markdown(f"""
 <div class="am-home">
 <div class="top"><span>۞ Al-Mu’allim <small>المعلم</small></span><a class="pill" href="?area=profile" target="_self">{account_label}</a></div>
-<div class="greet"><span>Assalamu alaikum <strong>{learner}</strong></span><span class="pill">✦ Your journey</span></div>
+<div class="greet"><span>Assalamu alaikum <strong>{learner}</strong></span><a class="pill" href="?area=guide" target="_self">✧ Quick-start guide</a></div>
 <section class="glass"><span class="pill">✧ Ayah a Day</span>
 <div class="arabic" lang="ar">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
 <div style="text-align:center;color:#d4af6a">──────── ✧ ────────</div>
