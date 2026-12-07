@@ -116,5 +116,42 @@ class VerifyCredentialsTests(unittest.TestCase):
         self.assertNotIn("window.location.search + \"?access_token", SOURCE)
 
 
+
+class AuthNavigationTests(unittest.TestCase):
+    def test_social_link_preserves_pkce_and_uses_standard_provider_flow(self):
+        import base64
+        import hashlib
+        import secrets
+        from urllib.parse import urlencode, urlsplit, parse_qs
+        source = (ROOT / "supabase_auth.py").read_text(encoding="utf-8")
+        node = next(n for n in ast.parse(source).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "_social_link")
+        scope = dict(base64=base64, hashlib=hashlib, secrets=secrets,
+                     urlencode=urlencode, APP_REDIRECT_URL="https://example.streamlit.app/")
+        exec(compile(ast.Module(body=[node],type_ignores=[]),"supabase_auth.py","exec"),scope)
+        link, verifier = scope["_social_link"]("https://example.supabase.co","google")
+        parsed = urlsplit(link)
+        params = parse_qs(parsed.query)
+        self.assertEqual(parsed.path,"/auth/v1/authorize")
+        self.assertEqual(params["provider"],["google"])
+        self.assertEqual(params["code_challenge_method"],["s256"])
+        self.assertEqual(params["redirect_to"],["https://example.streamlit.app/"])
+        self.assertEqual(params["code_challenge"][0],base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("="))
+        self.assertNotIn("prompt",params)
+
+    def test_email_request_and_pending_state_keep_account_route(self):
+        source = (ROOT / "supabase_auth.py").read_text(encoding="utf-8")
+        app = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn('st.session_state["am_pending_mode"] = mode\n                    st.query_params["area"] = "profile"',source)
+        self.assertIn('if st.session_state.get("am_pending_email") and not st.session_state.get("am_auth"):',app)
+        self.assertNotIn('@st.dialog("Welcome to Al-Mu’allim"',app)
+
+    def test_callback_marks_email_link_as_fresh_login(self):
+        self.assertIn('source: "email_link"',SOURCE)
+        self.assertIn('payload.get("source") == "email_link"',SOURCE)
+        self.assertIn('if fresh_login:\n        st.query_params["area"] = "home"',SOURCE)
+
+
 if __name__ == "__main__":
     unittest.main()
