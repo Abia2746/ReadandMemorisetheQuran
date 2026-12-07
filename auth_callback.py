@@ -77,7 +77,7 @@ export default function({setTriggerValue, data}) {
       if (window.__amRestoreAttempted === ticket) return;
       window.__amRestoreAttempted = ticket;
       const pending = window.__amAuthPending;
-      setTriggerValue(pending.kind, pending.payload);
+      setTriggerValue(pending.kind, pending.kind === "auth_error" ? {ticket, reason:pending.payload} : {...pending.payload,ticket});
       return;
     }
     if (!store) { report("storage_unavailable"); return; }
@@ -90,7 +90,7 @@ export default function({setTriggerValue, data}) {
     }
     if (window.__amRestoreAttempted === ticket) return;
     window.__amRestoreAttempted = ticket;
-    setTriggerValue("tokens", tokens);
+    setTriggerValue("tokens", {...tokens,ticket});
   } catch { report("storage_unavailable"); }
 }
 """
@@ -220,14 +220,17 @@ def accept_magic_link_tokens():
         if ready == "storage_unavailable":
             st.warning("Persistent browser storage is unavailable. Sign-in may not survive closing this browser.")
         return
-    if result.auth_error:
+    error = result.auth_error
+    if isinstance(error, dict) and error.get("ticket") == ticket:
         st.session_state["am_auth_error"] = (
             "This email link has expired or was already used. Request a new link."
-            if result.auth_error == "expired" else "Sign-in could not be completed. Please try again."
+            if error.get("reason") == "expired" else "Sign-in could not be completed. Please try again."
         )
         st.session_state["am_auth_clear_storage"] = True
         st.rerun()
     oauth, payload = result.oauth_code, result.tokens
+    oauth = oauth if isinstance(oauth, dict) and oauth.get("ticket") == ticket else None
+    payload = payload if isinstance(payload, dict) and payload.get("ticket") == ticket else None
     if not isinstance(oauth, dict) and not isinstance(payload, dict):
         st.info("Checking your saved session…")
         st.stop()
