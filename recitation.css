@@ -333,3 +333,10 @@ background-color:#061f23;background-image:radial-gradient(ellipse at 94% 4%,#c5e
 .timing-lab .recite-word[data-result="flagged"] .recite-script,.timing-lab .recite-word[data-result="flagged"] .recite-script [data-rule]{color:#ffd2da!important}
 .timing-lab .recite-word.current[data-result="matched"],.timing-lab .recite-word.current[data-result="flagged"]{outline:2px solid #F5E0A0;outline-offset:2px}
 .timing-lab .recite-word.recite-audio-current{outline:2px solid #F5E0A0;outline-offset:2px}
+
+/* Assisted recall and optional pronunciation hint. */
+.recite-word[role="button"]{cursor:pointer;touch-action:manipulation}
+.recite-word[role="button"]:focus-visible{outline:2px solid #D4AF6A;outline-offset:3px}
+.recite-word[data-assisted="true"]{box-shadow:inset 0 -2px 0 #D4AF6A}
+.recite-translit{display:block;font:11px/1.4 system-ui;color:#E8C97A;text-align:center;max-width:180px;overflow-wrap:anywhere}
+.recite-translit[hidden]{display:none!important}
