@@ -124,3 +124,26 @@ test("a high-confidence substituted short vowel prevents completion of that word
   assert.equal(result.vowelFlags.get("2:1:1").expected,"ِ");
   assert.equal(result.vowelFlags.get("2:1:1").heard,"ُ");
 });
+
+import {focusedWordRetry} from "../recording_tracker.mjs";
+test("focused word retry checks entire phoneme sequence, quiet boundary and vowel confidence",()=>{
+  const phones=(s,conf=.95)=>[...s].map((p,i)=>({p,conf,start:i*45,end:i*45+35}));
+  const quiet=new Float32Array(16000), voiced=new Float32Array(16000).fill(.02);
+  const variants=[{phones:"بِ",paused:false}];
+  assert.ok(focusedWordRetry(phones("بِ"),variants,quiet));
+  assert.equal(focusedWordRetry(phones("بُ"),variants,quiet),null);
+  assert.equal(focusedWordRetry(phones("ب"),variants,quiet),null);
+  assert.equal(focusedWordRetry(phones("بِ",.60),variants,quiet),null);
+  assert.equal(focusedWordRetry(phones("بِت"),variants,voiced),null);
+  assert.ok(focusedWordRetry(phones("بِبِ"),variants,voiced));
+  assert.ok(focusedWordRetry(phones("ب"),[{phones:"ب",paused:true}],quiet).paused);
+});
+test("repeating a short ambiguous word grades only the focused location",()=>{
+  const ref={ayahs:[{s:2,a:11,p:"بِبِ",o:[0,2,4],w:["بِ","بِ"],iso:["ب","ب"]}]};
+  const tracker=continuousTracker(ref,{surah:2,first:11,end:11});
+  tracker.focus("2:11:2",0);
+  const evidence=[{frameMs:10,phonemes:[{p:"ب",start:0,end:2,conf:.95},{p:"ِ",start:3,end:5,conf:.95}]}];
+  const result=tracker.ingest(evidence,new Float32Array(16000));
+  assert.ok(result.completed.has("2:11:2"));
+  assert.ok(!result.completed.has("2:11:1"));
+});
