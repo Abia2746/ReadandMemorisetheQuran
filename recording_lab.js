@@ -818,10 +818,12 @@ export function mountRecitation(root,data){
           else script.append(document.createTextNode(part[0]));
         }
         const labels=add("span","",node);labels.className="recite-labels";labels.dir="ltr";labels.lang="en";
+        const flagLabel=add("small","",node);flagLabel.className="recite-vowel-flag";flagLabel.hidden=true;
         for(const h of hints){counts[h.kind]++;counts.all++}
         for(const h of new Map(hints.map(item=>[item.label,item])).values())add("small",h.label,labels).dataset.rule=h.kind;
       });
       {const marker=add("span",String(row.a).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[Number(d)]),line);marker.className="recite-ayah";marker.setAttribute("aria-label","Ayah "+row.a)}
+      const tafsir=add("a","Tafsir ↗",line);tafsir.className="recite-source-link";tafsir.href="https://quran.com/"+row.s+":"+row.a+"/tafsirs/en-tafisr-ibn-kathir";tafsir.target="_blank";tafsir.rel="noopener noreferrer";tafsir.setAttribute("aria-label","Read Quran.com Tafsir Ibn Kathir for ayah "+row.a);
     }
     filters.replaceChildren();filters.hidden=!verses;
     for(const [kind,title] of Object.entries(ruleNames)){
@@ -878,7 +880,7 @@ export function mountRecitation(root,data){
       const state=result.words.get(key);
       if(node.dataset.result!==state){node.dataset.result=state||"";}
       const detail=result.details?.get(key);
-      if(detail?.kind==="possible_vowel"){const names={"َ":"fathah","ِ":"kasrah","ُ":"dammah"};node.title="Possible vowel difference: expected "+(names[detail.expected]||detail.expected)+", heard "+(names[detail.heard]||detail.heard)+". Replay and check with a teacher.";}
+      if(detail?.kind==="possible_vowel"){const names={"َ":"fathah","ِ":"kasrah","ُ":"dammah"};node.title="Possible vowel difference: expected "+(names[detail.expected]||detail.expected)+", heard "+(names[detail.heard]||detail.heard)+". Replay and check with a teacher.";const label=node.querySelector(".recite-vowel-flag");if(label){label.hidden=false;label.textContent="Possible vowel · "+(names[detail.expected]||detail.expected)+" / "+(names[detail.heard]||detail.heard);}}
       if(blind.checked && state==="matched" && !revealedWords.has(key)){
         revealedWords.add(key);updateMemoryWord(key,node);
       }
@@ -979,7 +981,7 @@ export function mountRecitation(root,data){
     score=null;scoreCard.hidden=true;
     for(const line of ayahLines.values())delete line.dataset.result;
     for(const [ayah,button] of ayahButtons){delete button.dataset.result;button.setAttribute("aria-label","Jump to ayah "+ayah)}
-    for(const node of wordNodes.values()){delete node.dataset.result;node.style.removeProperty("background-color");node.style.removeProperty("color");}
+    for(const node of wordNodes.values()){delete node.dataset.result;const label=node.querySelector(".recite-vowel-flag");if(label){label.hidden=true;label.textContent="";}node.removeAttribute("title");node.style.removeProperty("background-color");node.style.removeProperty("color");}
   }
   async function finish(){
     if(!mic||closing)return;
