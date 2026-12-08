@@ -118,7 +118,7 @@ export function continuousTracker(reference,selection){
     });
     expected+=a.p;
   }
-  const recent=[],durations=[],notes=new Map(),pending=[],completed=new Set();
+  const recent=[],durations=[],notes=new Map(),pending=[],completed=new Set(),vowelFlags=new Map();
   let cursor=-1,read=0,active=null,latest=null,madd=null,beat=null,trustedFrom=Infinity;
   function ingest(evidence,pcm){
     for(;read<evidence.length;read++){
@@ -132,6 +132,15 @@ export function continuousTracker(reference,selection){
         }
         recent.push(event);if(recent.length>10)recent.shift();
         let newlyPlaced=[event];
+        // Only flag a possible short-vowel substitution at a securely tracked adjacent phoneme.
+        // A model prediction is not a certified pronunciation judgement.
+        const expectedPhone=expected[cursor+1],prior=recent.at(-2);
+        if(cursor>=0 && trustedFrom<=cursor && prior?.index===cursor && prior.conf>=.80 &&
+           phone.conf>=.85 && SHORT_VOWELS.includes(expectedPhone||"\u0000") && SHORT_VOWELS.includes(phone.p) &&
+           expectedPhone!==phone.p && event.start>=prior.end && event.start-prior.end<250){
+          const pos=positions.get(cursor+1);
+          if(pos)vowelFlags.set(pos.ref+":"+pos.word,{expected:expectedPhone,heard:phone.p,confidence:phone.conf});
+        }
         if(phone.conf>=.55 && cursor>=0 && expected[cursor+1]===phone.p)event.index=++cursor;
         else{
           cursor=-1;trustedFrom=Infinity;
@@ -149,9 +158,9 @@ export function continuousTracker(reference,selection){
         }
         for(const placed of newlyPlaced){
           if(placed.index<0)continue;
-          if(placed.conf<.65)trustedFrom=placed.index+1;
+          if(placed.conf<.80)trustedFrom=placed.index+1;
           const word=wordEnds.get(placed.index);
-          if(word && trustedFrom<=word.start)completed.add(word.key);
+          if(word && trustedFrom<=word.start && !vowelFlags.has(word.key))completed.add(word.key);
         }
         const site=sites.get(cursor);
         if(active && active.site.onset!==site?.onset){
@@ -193,7 +202,7 @@ export function continuousTracker(reference,selection){
       }
     }
     const last=recent.at(-1),pos=positions.get(cursor);
-    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd,completed};
+    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd,completed,vowelFlags};
   }
   return {ingest};
 }
