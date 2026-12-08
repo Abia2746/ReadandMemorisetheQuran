@@ -134,7 +134,7 @@ def save_recitation_review(passage_key, review_data):
     # Explicit allowlist; don't serialize microphone data or arbitrary app state.
     allowed_fields = (
         "states", "letter_results", "word_feedback", "tajweed_assessments",
-        "feedback", "tafsir_summary", "review", "recording_scope",
+        "feedback", "tafsir_summary", "review", "recording_scope", "live_recording",
     )
     saved = {k: review_data[k] for k in allowed_fields if k in review_data}
     if isinstance(saved.get("review"), dict):
@@ -198,3 +198,20 @@ def backup_prayer_room():
                    [{"user_id": user_id, "snapshot": snapshot}],
                    params={"on_conflict": "user_id"}, upsert=True)
     return True
+
+def retry_pending_study_saves(user_id):
+    """Retry account-owned pending writes before another cloud restore can overwrite them."""
+    state=st.session_state
+    if state.get("_am_plan_sync_failed_for")==user_id:
+        backup_hifdh_plan()
+        state.pop("_am_plan_sync_failed_for",None)
+        state["_am_plan_cloud_saved"]=True
+    if state.get("_am_room_sync_failed_for")==user_id:
+        backup_prayer_room()
+        state.pop("_am_room_sync_failed_for",None)
+        state.pop("_am_room_sync_failed",None)
+    if state.get("_am_review_sync_failed")==user_id:
+        for key, review in state.get("results",{}).items():
+            if isinstance(review,dict) and review.get("live_recording"):
+                save_recitation_review(key,review)
+        state.pop("_am_review_sync_failed",None)
