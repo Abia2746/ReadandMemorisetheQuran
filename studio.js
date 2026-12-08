@@ -858,7 +858,7 @@ export default function(component) {
       if(live)void stopLive();
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
-        countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en})),onBack:()=>selectTab("listen"),
+        countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en,tr:w.tr||w.transliteration||""})),onBack:()=>selectTab("listen"),
         passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar,completedRecording:D.completedRecording, onRecordingComplete:result=>component.setTriggerValue("room_action",{...result,action:"live_recording",tab}),onRecordingStart:()=>{audio.pause();stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));}});
       mountedReaderTab=tab;
       const toolbar=recitation.querySelector(".recite-toolbar");if(toolbar)toolbar.after(sharedAudio);
