@@ -4,6 +4,9 @@ Historical manuscript dimensions and the contents of a purported Mushaf Ali
 cannot be inferred from the standard Qur'an text or tafsir transcriptions.
 """
 import re
+import html
+import requests
+from html.parser import HTMLParser
 
 
 def clean_tafsir_display(value):
@@ -17,6 +20,39 @@ def clean_tafsir_display(value):
     value = re.sub(r"\\bsaqī\\b|\\bsajy\\b", "saqy", value)
     return value.strip()
 import streamlit as st
+
+class _TafsirText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts=[]
+        self.skip=0
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script","style"): self.skip+=1
+        elif not self.skip and tag in ("p","h1","h2","h3","br","li"): self.parts.append("\n\n")
+    def handle_endtag(self,tag):
+        if tag in ("script","style"): self.skip=max(0,self.skip-1)
+    def handle_data(self,data):
+        if not self.skip: self.parts.append(data)
+
+@st.cache_data(ttl=86400,max_entries=512,show_spinner=False)
+def direct_quran_tafsir(surah,ayah):
+    """Read published Ibn Kathir commentary, without asking a generative model."""
+    verse=f"{int(surah)}:{int(ayah)}"
+    endpoint=f"https://api.quran.com/api/v4/tafsirs/169/by_ayah/{verse}"
+    try:
+        response=requests.get(endpoint,timeout=(3,5),headers={"Accept":"application/json"})
+        response.raise_for_status()
+        entry=response.json().get("tafsir") or {}
+        if not isinstance(entry,dict): return None
+        verses=entry.get("verses") or {}
+        if entry.get("verse_key")!=verse and not (isinstance(verses,dict) and verse in verses): return None
+        if entry.get("resource_id") not in (169,"169"): return None
+        body=entry.get("text")
+        if not isinstance(body,str) or not body.strip(): return None
+        parser=_TafsirText(); parser.feed(body)
+        return "".join(parser.parts).strip()
+    except (requests.RequestException,ValueError,TypeError):
+        return None
 
 def show_verse_tafsir(surah, start, end, language, fetch_words, ask_teacher):
     st.markdown("### 📜 Verse-by-verse Tafsir & Arabic Mastery")
@@ -35,6 +71,17 @@ def show_verse_tafsir(surah, start, end, language, fetch_words, ask_teacher):
     except Exception:
         words = []
         st.warning("Arabic source temporarily unavailable; no verse text will be reconstructed.")
+    st.markdown("#### Tafsir Ibn Kathir · Quran.com")
+    source=f"https://quran.com/{int(surah)}:{int(verse)}/tafsirs/en-tafisr-ibn-kathir"
+    st.link_button("Read the published tafsir on Quran.com",source,use_container_width=True)
+    direct=direct_quran_tafsir(surah,verse)
+    if direct:
+        st.caption("Published English commentary · Quran.com · may cover a group of related verses.")
+        st.write(direct)
+    else:
+        st.caption("The embedded commentary is unavailable. The direct source above is ready to open; no generated tafsir has been substituted.")
+    st.divider()
+    st.caption("Optional additional AI-assisted study and vocabulary exercises.")
     key = f"tafsir_module_{surah}_{verse}_{language}"
     if st.button("Generate detailed Tafsir & Arabic study", key=f"generate_{key}", type="primary",
                  use_container_width=True):
