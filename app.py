@@ -889,8 +889,21 @@ from supabase_auth import ensure_session_valid
 from cloud_profile import restore_cloud_learning
 if st.session_state.get("am_auth"):
     if ensure_session_valid():
-        restore_cloud_learning()
         session = st.session_state["am_auth"]
+        try:
+            from cloud_learning import retry_pending_study_saves
+            retry_pending_study_saves(session["user_id"])
+        except Exception:
+            st.warning("Cloud backup is pending. Your local changes have been retained for this visit.")
+            if st.button("Retry saving progress",key="am_retry_backup"):
+                st.rerun()
+            st.stop()
+        restore_cloud_learning()
+        if st.session_state.get("am_cloud_loaded_for") != session["user_id"]:
+            st.warning("Your account is signed in, but saved progress could not be restored. We will not replace it with a blank journey.")
+            if st.button("Retry loading my progress",key="am_retry_progress"):
+                st.rerun()
+            st.stop()
         if not st.session_state.name or st.session_state.name == "Guest":
             st.session_state.name = session.get("display_name") or "Learner"
         from welcome_email import request_welcome_email, render_welcome
@@ -947,7 +960,10 @@ if home_area == "home":
     account_label = "My account" if st.session_state.get("am_auth") else "Sign in"
     due = len(st.session_state.get("am_cloud_review_rows") or [])
     if st.session_state.get("am_auth"):
-        st.caption("✓ Signed in securely · My account")
+        st.caption("✓ Signed in securely · Cloud progress restored")
+        from prayer_room import get_room_state as _home_room_state
+        wallet = _home_room_state("account:" + st.session_state["am_auth"]["user_id"])
+        st.caption(f"{wallet['xp']} XP · {wallet['coins']} coins · {wallet.get('letter_estimate',0):,} illustrative letter-based estimate")
     st.markdown("""
 <style>
 .stApp {background:#06231f!important}
