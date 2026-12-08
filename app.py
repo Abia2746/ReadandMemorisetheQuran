@@ -881,6 +881,13 @@ for key, default in DEFAULTS.items():
     st.session_state.setdefault(key, default)
 
 # Complete emailed sign-in link on page load, regardless of the panel state.
+# Reload changed dependencies on Streamlit hot deploys, not only process restart.
+for _module_name in ("supabase_auth", "auth_callback", "cloud_learning", "cloud_profile"):
+    _mod = importlib.import_module(_module_name)
+    _stamp = pathlib.Path(_mod.__file__).stat().st_mtime_ns
+    if getattr(_mod,"_AM_LOADED_MTIME",None) != _stamp:
+        _mod = importlib.reload(_mod)
+        _mod._AM_LOADED_MTIME = _stamp
 from auth_callback import accept_magic_link_tokens
 accept_magic_link_tokens()
 # Restore the learner's cloud profile and reviewed verses when a verified
