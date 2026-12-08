@@ -74,6 +74,9 @@ def _db():
     connection.execute("""CREATE TABLE IF NOT EXISTS room_transactions (
         name TEXT NOT NULL, item_id TEXT NOT NULL, cost INTEGER NOT NULL,
         created_at TEXT NOT NULL, PRIMARY KEY(name,item_id))""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS room_letter_estimates (
+        name TEXT NOT NULL, event_id TEXT NOT NULL, letters INTEGER NOT NULL,
+        PRIMARY KEY(name,event_id))""")
     return connection
 
 
@@ -109,6 +112,7 @@ def get_room_state(name):
         }
         return {
             "xp": max(0,int(xp or 0)),
+            "letter_estimate": 10 * con.execute("SELECT COALESCE(SUM(letters),0) FROM room_letter_estimates WHERE name=?", (name,)).fetchone()[0],
             "streak": int(streak or 0),
             "coins": max(0,int(coins)),
             "owned": owned,
@@ -155,6 +159,22 @@ def earn(name, action, surah, ayah, *, today=None):
         except BaseException:
             con.execute("ROLLBACK")
             raise
+
+
+def record_letter_estimate(name, event_id, letters):
+    """Cosmetic study estimate only. The model cannot measure divine reward."""
+    if not isinstance(name,str) or not name or not isinstance(event_id,str) or not 10<=len(event_id)<=128:
+        raise ValueError("Invalid practice event.")
+    if type(letters) is not int or not 0<=letters<=20000:
+        raise ValueError("Invalid matched letter count.")
+    with closing(_db()) as con, con:
+        con.execute("BEGIN IMMEDIATE")
+        _profile(con,name)
+        # A replayed callback does not credit the same attempt twice.
+        if con.execute("SELECT COUNT(*) FROM room_letter_estimates WHERE name=?", (name,)).fetchone()[0] >= 20000:
+            raise ValueError("Practice estimate history limit reached.")
+        con.execute("INSERT OR IGNORE INTO room_letter_estimates VALUES(?,?,?)",(name,event_id,letters))
+        return 10*con.execute("SELECT COALESCE(SUM(letters),0) FROM room_letter_estimates WHERE name=?",(name,)).fetchone()[0]
 
 
 def earn_recording_review(name, surah, first, last, review_id, *, today=None):
@@ -322,7 +342,9 @@ def export_room_snapshot(name):
             "SELECT item_id,cost,created_at FROM room_transactions WHERE name=? ORDER BY created_at LIMIT 300",
             (name,)
         ).fetchall()
+        letter_estimates = con.execute("SELECT event_id,letters FROM room_letter_estimates WHERE name=? ORDER BY event_id",(name,)).fetchall()
     return {
+        "letter_estimates": [{"id":e,"letters":n} for e,n in letter_estimates],
         "version": 1, "xp": max(0,int(user[0] or 0)),
         "streak": max(0,int(user[1] or 0)),
         "last_day": user[2],
@@ -377,6 +399,16 @@ def import_room_snapshot(name, snapshot):
             dt.date.fromisoformat(day)
         except ValueError:
             raise ValueError("Invalid streak date")
+    raw_estimates = snapshot.get("letter_estimates", [])
+    if not isinstance(raw_estimates,list) or len(raw_estimates)>20000:
+        raise ValueError("Invalid practice estimate history")
+    clean_estimates=[]
+    for entry in raw_estimates:
+        if not isinstance(entry,dict) or not isinstance(entry.get("id"),str) or not 10<=len(entry["id"])<=128 or type(entry.get("letters")) is not int or not 0<=entry["letters"]<=20000:
+            raise ValueError("Invalid practice estimate")
+        clean_estimates.append((name,entry["id"],entry["letters"]))
+    if len({x[1] for x in clean_estimates})!=len(clean_estimates):
+        raise ValueError("Duplicate practice estimate")
     clean_earnings=[]
     for r in earnings:
         if not isinstance(r,dict):
@@ -404,7 +436,7 @@ def import_room_snapshot(name, snapshot):
         con.execute("BEGIN IMMEDIATE")
         try:
             _profile(con,name)
-            for table in ("room_owned","room_earnings","room_transactions"):
+            for table in ("room_owned","room_earnings","room_transactions","room_letter_estimates"):
                 con.execute(f"DELETE FROM {table} WHERE name=?", (name,))
             con.execute(
                 "UPDATE users SET xp=?,streak=?,last_day=? WHERE name=?",
@@ -417,6 +449,7 @@ def import_room_snapshot(name, snapshot):
             con.executemany(
                 "INSERT INTO room_earnings(name,event_key,xp,coins,created_at) VALUES (?,?,?,?,?)",
                 clean_earnings)
+            con.executemany("INSERT INTO room_letter_estimates VALUES (?,?,?)",clean_estimates)
             con.executemany(
                 "INSERT INTO room_transactions(name,item_id,cost,created_at) VALUES (?,?,?,?)",
                 clean_transactions)
