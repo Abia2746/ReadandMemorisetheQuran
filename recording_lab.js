@@ -112,51 +112,43 @@ export function trackedWord(event,selection){
 
 export function recitationScore(wordKeys){
   const order=new Map(wordKeys.map((key,i)=>[key,i]));
-  const matched=new Set(),flags=new Map();
+  const matched=new Set(),flagged=new Set(),assisted=new Set(),details=new Map();
   const wordKey=word=>word&&[word.surah,word.ayah,word.word].join(":");
+  function flag(key,detail){
+    if(!order.has(key))return false;
+    const changed=!flagged.has(key);flagged.add(key);
+    if(detail)details.set(key,detail);
+    return changed;
+  }
   return {
     event(event){
-      if(event.type==="checker"){
-        if(event.state!=="confirmed")return flags.delete(event.id);
-        const key=wordKey(event.location);
-        if(order.has(key) && ["wrong_word","omitted_word"].includes(event.errorClass)){
-          flags.set(event.id,key);return true;
-        }
-        return false;
-      }
-      const candidate=event.observed?.[0];
-      if(event.type!=="position" || event.state!=="locked" || event.hold || event.spanHold ||
-         candidate?.per!==0 || candidate.cost!==0 || !(candidate.confidence>=.60))return false;
-      const first=order.get(wordKey(candidate.span?.start)),last=order.get(wordKey(candidate.span?.end));
-      if(first===undefined || last===undefined || last<first)return false;
-      let changed=false;
-      for(let i=first;i<=last;i++){
-        const key=wordKeys[i];
-        if(!matched.has(key)){matched.add(key);changed=true}
-      }
-      return changed;
+      // A position lock is navigation, NOT pronunciation evidence.
+      if(event.type!=="checker" || event.state!=="confirmed")return false;
+      if(!["wrong_word","omitted_word"].includes(event.errorClass))return false;
+      return flag(wordKey(event.location),{kind:event.errorClass});
     },
-    audit(words){
-      for(const word of words)if(word.interval)matched.add(word.ref+":"+(word.index+1));
-    },
+    audit(_words){ /* forced alignment is playback evidence, not a grade */ },
     complete(keys){
       let changed=false;
-      for(const key of keys)if(order.has(key) && !matched.has(key)){matched.add(key);changed=true}
+      for(const key of keys)if(order.has(key)&&!matched.has(key)){matched.add(key);changed=true}
+      return changed;
+    },
+    assist(key){if(!order.has(key)||assisted.has(key))return false;assisted.add(key);return true;},
+    vowels(flags){
+      let changed=false;
+      for(const [key,detail] of flags||[])changed=flag(key,{kind:"possible_vowel",...detail})||changed;
       return changed;
     },
     snapshot(){
-      const flagged=new Set(flags.values()),verses=new Map(),words=new Map();
-      const totals={matched:0,flagged:0,unverified:0};
+      const verses=new Map(),words=new Map(),totals={matched:0,flagged:0,unverified:0};
       for(const key of wordKeys){
         const ref=key.slice(0,key.lastIndexOf(":"));
         const verse=verses.get(ref)||{matched:0,flagged:0,unverified:0};
-        const state=flagged.has(key)?"flagged":matched.has(key)?"matched":"unverified";
-        verse[state]++;
-        totals[state]++;
-        verses.set(ref,verse);words.set(key,state);
+        const state=flagged.has(key)?"flagged":matched.has(key)&&!assisted.has(key)?"matched":"unverified";
+        verse[state]++;totals[state]++;verses.set(ref,verse);words.set(key,state);
       }
-      return {verses,words,totals};
-    },
+      return {verses,words,totals,assisted:new Set(assisted),details:new Map(details)};
+    }
   };
 }
 
@@ -542,7 +534,11 @@ export function mountRecitation(root,data){
   const englishToggle=add("button","English hints",controls);
   
   englishToggle.className="recite-hint-toggle";
-  let showEnglish=true,blindHints=false;
+  let showEnglish=true,blindHints=false,showTransliteration=false;
+  const transliterationToggle=add("button","Transliteration · Off",controls);
+  transliterationToggle.className="recite-hint-toggle";
+  transliterationToggle.setAttribute("aria-pressed","false");
+  transliterationToggle.onclick=()=>{showTransliteration=!showTransliteration;transliterationToggle.textContent="Transliteration · "+(showTransliteration?"On":"Off");transliterationToggle.setAttribute("aria-pressed",String(showTransliteration));updateMemory();};
   englishToggle.onclick=()=>{
     if(blind.checked)blindHints=!blindHints;else showEnglish=!showEnglish;
     updateMemory();
@@ -563,7 +559,7 @@ export function mountRecitation(root,data){
     try{localStorage.setItem("al-muallim-recitation-text-size",textSize.value)}catch{}
     followWord();
   };
-  settingsPanel.append(englishToggle,speechLabel,previewVoice,textLabel,fullscreen);
+  settingsPanel.append(englishToggle,transliterationToggle,speechLabel,previewVoice,textLabel,fullscreen);
   const synth=window.speechSynthesis;
   const arabicVoice=()=>{const voices=synth?.getVoices()||[];return voices.find(v=>/^ar[-_]SA/i.test(v.lang)&&/female|mageda|salma|hala|laila/i.test(v.name))||voices.find(v=>/^ar/i.test(v.lang)&&/female|salma|hala|laila/i.test(v.name))||voices.find(v=>/^ar[-_]SA/i.test(v.lang))||voices.find(v=>/^ar/i.test(v.lang));};
   let utterance=null,voiceTimer=0;
@@ -731,7 +727,7 @@ export function mountRecitation(root,data){
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
   let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
   const ayahButtons=new Map(),ayahLines=new Map();
-  const hintsByWord=new Map(),revealedWords=new Set(),previewByAyah=new Map();
+  const hintsByWord=new Map(),revealedWords=new Set(),assistedWords=new Set(),previewByAyah=new Map();
   for(const word of data.preview||[]){
     const ayah=String(word.ayah);
     if(!previewByAyah.has(ayah))previewByAyah.set(ayah,[]);
@@ -739,15 +735,21 @@ export function mountRecitation(root,data){
   }
   function updateMemoryWord(key,node){
     const covered=blind.checked && !revealedWords.has(key);
-    if(node.onclick){
-      node.tabIndex=covered?-1:0;
-      if(covered)node.removeAttribute("role");else node.setAttribute("role","button");
-    }
+    if(node.onclick){node.tabIndex=0;node.setAttribute("role","button");}
     node.querySelector(".recite-script").hidden=covered;
     node.querySelector(".recite-labels").hidden=covered;
     const clue=node.querySelector(".recite-clue");
-    clue.hidden=!(clue.textContent && (blind.checked ? covered && blindHints : showEnglish));
+    clue.hidden=!(clue.textContent && (blind.checked ? (covered && blindHints)||assistedWords.has(key) : showEnglish));
+    const translit=node.querySelector(".recite-translit");
+    if(translit)translit.hidden=!(showTransliteration && !covered && translit.textContent);
+    if(assistedWords.has(key))node.dataset.assisted="true";else delete node.dataset.assisted;
     node.querySelector(".recite-blank").hidden=!covered || !clue.hidden;
+  }
+  function revealGap(key,node){
+    if(!blind.checked||revealedWords.has(key))return;
+    assistedWords.add(key);revealedWords.add(key);score?.assist(key);updateMemoryWord(key,node);
+    if(score)paintScore(score.snapshot());
+    status.textContent="Word revealed · saved as assisted practice, not an unaided match.";
   }
   function updateMemory(){
     englishToggle.textContent=blind.checked?"English hints":"English word meanings";
@@ -792,7 +794,8 @@ export function mountRecitation(root,data){
         if(!wordSites.has(site.word))wordSites.set(site.word,[]);
         wordSites.get(site.word).push(site);
       }
-      const english=row.s===data.surah?orderedEnglishHints(row.w,previewByAyah.get(String(row.a))):[];
+      const preview=previewByAyah.get(String(row.a));
+      const english=row.s===data.surah?orderedEnglishHints(row.w,preview):[];
       row.w.forEach((word,i)=>{
         const node=add("span","",line);node.className="recite-word";node.dataset.ordinal=++ordinal;
         const key=row.s+":"+row.a+":"+(i+1);node.dataset.audioKey=key;wordNodes.set(key,node);
@@ -803,6 +806,12 @@ export function mountRecitation(root,data){
         const script=add("span","",node);script.className="recite-script";script.lang="ar";
         const clue=add("bdi",(row.s===2&&row.a===1&&i===0)?"Alif · Lam · Mim":(english[i]||""),node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
         const blank=add("span","",node);blank.className="recite-blank";blank.setAttribute("aria-hidden","true");
+        const item=preview?.length===row.w.length?preview[i]:null;
+        const tr=item&&comparableQuranWord(item.ar)===comparableQuranWord(word)?String(item.tr||"").replace(/<[^>]*>/g,""):"";
+        const translit=add("bdi",tr,node);translit.className="recite-translit";translit.dir="ltr";translit.hidden=true;
+        node.setAttribute("role","button");node.tabIndex=0;node.setAttribute("aria-label","Word "+(i+1)+" of ayah "+row.a+" · reveal or review");
+        node.onclick=()=>revealGap(key,node);
+        node.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();node.click()}};
         for(const part of word.matchAll(/.\p{M}*/gu)){
           const hint=hints.find(h=>h.index===part.index);
           if(hint)add("span",part[0],script).dataset.rule=hint.kind;
@@ -847,7 +856,6 @@ export function mountRecitation(root,data){
       currentAyah=ayah;
     }
     if(lit){
-      if(blind.checked){revealedWords.add(key);updateMemoryWord(key,lit)}
       lit.classList.add("current");lit.setAttribute("aria-current","location");
       progress.value=Number(lit.dataset.ordinal);
       followWord();
@@ -869,23 +877,28 @@ export function mountRecitation(root,data){
     for(const [key,node] of wordNodes){
       const state=result.words.get(key);
       if(node.dataset.result!==state){node.dataset.result=state||"";}
+      const detail=result.details?.get(key);
+      if(detail?.kind==="possible_vowel"){const names={"َ":"fathah","ِ":"kasrah","ُ":"dammah"};node.title="Possible vowel difference: expected "+(names[detail.expected]||detail.expected)+", heard "+(names[detail.heard]||detail.heard)+". Replay and check with a teacher.";}
       if(blind.checked && state==="matched" && !revealedWords.has(key)){
         revealedWords.add(key);updateMemoryWord(key,node);
       }
     }
     for(const key of Object.keys(result.totals))scoreTotals[key].textContent=result.totals[key];
+    const supported=[...wordNodes].reduce((sum,[key,node])=>sum+(result.words.get(key)==="matched"?(node.querySelector(".recite-script").textContent.match(/\p{L}/gu)||[]).length:0),0);
+    rewardCount.textContent="☾ "+(supported*10);rewardCopy.textContent=" illustrative letter-based estimate · "+supported+" model-matched letters";
     scoreCard.hidden=false;
   }
   function restoreCompletedScore(){
     const saved=data.completedRecording;
     if(!saved||saved.surah!==selection.surah||saved.first!==selection.first||saved.last!==selection.end||!Array.isArray(saved.words))return;
+    for(const key of saved.assisted||[]){assistedWords.add(key);revealedWords.add(key);}
     const valid=new Map(saved.words), result={words:new Map(),verses:new Map(),totals:{matched:0,flagged:0,unverified:0}};
     for(const key of wordNodes.keys()){
       const raw=valid.get(key),state=["matched","flagged","unverified"].includes(raw)?raw:"unverified";
       const ref=key.slice(0,key.lastIndexOf(":")),v=result.verses.get(ref)||{matched:0,flagged:0,unverified:0};
       result.words.set(key,state);v[state]++;result.totals[state]++;result.verses.set(ref,v);
     }
-    paintScore(result,true);
+    result.details=new Map(saved.vowelFlags||[]);updateMemory();paintScore(result,true);
     const cached=globalThis.__amuallimLastLiveAudio;
     if(!url&&saved.id&&cached?.id===saved.id&&cached.profile===data.profile){
       url=URL.createObjectURL(cached.blob);player.src=save.href=url;player.hidden=save.hidden=reviewRecording.hidden=false;
@@ -960,7 +973,7 @@ export function mountRecitation(root,data){
     if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
-    revealedWords.clear();updateMemory();progress.value=0;for(const n of wordNodes.values()){n.classList.remove("review");n.onclick=null;n.removeAttribute("role");n.removeAttribute("tabindex");n.onkeydown=null}
+    revealedWords.clear();assistedWords.clear();updateMemory();progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
     save.hidden=player.hidden=reviewRecording.hidden=true;
     score=null;scoreCard.hidden=true;
@@ -989,7 +1002,7 @@ export function mountRecitation(root,data){
 
       const result=passageAudit(reference,selection,evidence,samples.subarray(0,count));
       score.complete(autoState.completed);
-      score.audit(result.words);
+      score.vowels(autoState.vowelFlags);
       const outcome=score.snapshot();
       result.score=outcome.totals;
       paintScore(outcome,true);
@@ -1003,8 +1016,8 @@ export function mountRecitation(root,data){
       const sessionId=globalThis.crypto?.randomUUID?.()||("live-"+Date.now()+"-"+Math.random().toString(36).slice(2));
       // Report only completed, non-interrupted practice with actual word evidence.
       // The server validates passage scope and enforces daily award limits.
-      if(!interrupted&&outcome.totals.matched>0&&selection.surah===data.surah&&selection.first===data.first&&selection.end===data.end){
-        completedReward={id:sessionId,surah:selection.surah,first:selection.first,last:selection.end,matched:outcome.totals.matched,flagged:outcome.totals.flagged,unverified:outcome.totals.unverified,words:[...outcome.words]};
+      if(!interrupted&&(outcome.totals.matched>0||outcome.totals.flagged>0||outcome.assisted.size>0)&&selection.surah===data.surah&&selection.first===data.first&&selection.end===data.end){
+        completedReward={id:sessionId,surah:selection.surah,first:selection.first,last:selection.end,matched:outcome.totals.matched,flagged:outcome.totals.flagged,unverified:outcome.totals.unverified,words:[...outcome.words],assisted:[...outcome.assisted],vowelFlags:[...outcome.details].filter(([,v])=>v.kind==="possible_vowel")};
         // A Streamlit reward submission remounts the component. Keep just
         // this WAV in document memory, never send microphone audio to Python.
         globalThis.__amuallimLastLiveAudio={id:sessionId,profile:data.profile,blob:recordingBlob};
@@ -1036,7 +1049,7 @@ export function mountRecitation(root,data){
         if(result.aligned && result.matched>0 && (!w.interval||timingReviewWords.has(key)))node.classList.add("review");
         node.setAttribute("role","button");node.tabIndex=0;
         node.onclick=()=>{
-          if(blind.checked && !revealedWords.has(key))return;
+          if(blind.checked && !revealedWords.has(key)){revealGap(key,node);return;}
           showReview(true);drawWord.show(w);
         };
         node.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();node.click()}};
@@ -1047,7 +1060,7 @@ export function mountRecitation(root,data){
       if(!dead&&completedReward&&data.onRecordingComplete){try{data.onRecordingComplete(completedReward)}catch(error){status.textContent="Review ready; reward could not be submitted. "+String(error?.message||error)}}
     }
   }
-  blind.onchange=()=>{revealedWords.clear();updateMemory()};
+  blind.onchange=()=>{revealedWords.clear();for(const key of assistedWords)revealedWords.add(key);updateMemory()};
   stop.onclick=()=>void finish();
   start.onclick=async()=>{
     if(opening||closing||dead)return;
@@ -1159,7 +1172,9 @@ export function mountRecitation(root,data){
            position.end>Math.max(resumeAfter,lastLock-250) && count/16-position.end<1500){
           accept(position);
         }
-        if(allowPassageMatch && score.complete(completed))updateScore(true);
+        const newlyFlagged=score.vowels(autoState.vowelFlags);
+        const newlyMatched=allowPassageMatch && score.complete(completed);
+        if(newlyFlagged||newlyMatched)updateScore(true);
         if(madd && madd!==lastMadd && [heard,position].some(word=>word?.ref===madd.site.ref && Math.abs(word.word-madd.site.word)<=1) &&
            count/16-madd.end<2500){
           lastMadd=madd;
