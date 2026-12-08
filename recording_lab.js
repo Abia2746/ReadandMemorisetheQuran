@@ -110,6 +110,15 @@ export function trackedWord(event,selection){
   return {ref:word.surah+":"+word.ayah,word:word.word};
 }
 
+// Display and acoustic grading are intentionally independent. Revealing
+// the expected reference at a detected position does not validate it.
+export function memoryWordPresentation({blind,followed,revealed,assisted,state,englishHints,showEnglish,showTransliteration}){
+  const visible=!blind||followed||revealed||assisted||state==="matched"||state==="flagged";
+  return {visible,english:blind?(visible||englishHints):showEnglish,
+    transliteration:visible&&showTransliteration,
+    checking:blind&&followed&&state!=="matched"&&state!=="flagged"&&!assisted};
+}
+
 export function recitationScore(wordKeys){
   const order=new Map(wordKeys.map((key,i)=>[key,i]));
   const matched=new Set(),flagged=new Set(),assisted=new Set(),details=new Map();
@@ -728,26 +737,30 @@ export function mountRecitation(root,data){
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
   let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
   const ayahButtons=new Map(),ayahLines=new Map();
-  const hintsByWord=new Map(),revealedWords=new Set(),assistedWords=new Set(),previewByAyah=new Map();
+  const hintsByWord=new Map(),revealedWords=new Set(),assistedWords=new Set(),followedWords=new Set(),previewByAyah=new Map();
   for(const word of data.preview||[]){
     const ayah=String(word.ayah);
     if(!previewByAyah.has(ayah))previewByAyah.set(ayah,[]);
     previewByAyah.get(ayah).push(word);
   }
   function updateMemoryWord(key,node){
-    const covered=blind.checked && !revealedWords.has(key);
+    const view=memoryWordPresentation({blind:blind.checked,followed:followedWords.has(key),
+      revealed:revealedWords.has(key),assisted:assistedWords.has(key),state:node.dataset.result,
+      englishHints:blindHints,showEnglish,showTransliteration});
     if(node.onclick){node.tabIndex=0;node.setAttribute("role","button");}
-    node.querySelector(".recite-script").hidden=covered;
-    node.querySelector(".recite-labels").hidden=covered;
+    node.querySelector(".recite-script").hidden=!view.visible;
+    node.querySelector(".recite-labels").hidden=!view.visible;
     const clue=node.querySelector(".recite-clue");
-    clue.hidden=!(clue.textContent && (blind.checked ? (covered && blindHints)||assistedWords.has(key) : showEnglish));
+    clue.hidden=!(clue.textContent && view.english);
     const translit=node.querySelector(".recite-translit");
-    if(translit)translit.hidden=!(showTransliteration && !covered && translit.textContent);
+    if(translit)translit.hidden=!(view.transliteration && translit.textContent);
     if(assistedWords.has(key))node.dataset.assisted="true";else delete node.dataset.assisted;
-    node.querySelector(".recite-blank").hidden=!covered || !clue.hidden;
+    const checking=node.querySelector(".recite-checking");
+    if(checking)checking.hidden=!view.checking;
+    node.querySelector(".recite-blank").hidden=view.visible || !clue.hidden;
   }
   function revealGap(key,node){
-    if(!blind.checked||revealedWords.has(key))return;
+    if(!blind.checked||revealedWords.has(key)||followedWords.has(key))return;
     assistedWords.add(key);revealedWords.add(key);score?.assist(key);updateMemoryWord(key,node);
     if(score)paintScore(score.snapshot());
     status.textContent="Word revealed · saved as assisted practice, not an unaided match.";
@@ -820,6 +833,7 @@ export function mountRecitation(root,data){
         }
         const labels=add("span","",node);labels.className="recite-labels";labels.dir="ltr";labels.lang="en";
         const flagLabel=add("small","",node);flagLabel.className="recite-vowel-flag";flagLabel.hidden=true;
+        const checking=add("small","Checking pronunciation",node);checking.className="recite-checking";checking.hidden=true;
         for(const h of hints){counts[h.kind]++;counts.all++}
         for(const h of new Map(hints.map(item=>[item.label,item])).values())add("small",h.label,labels).dataset.rule=h.kind;
       });
@@ -850,6 +864,8 @@ export function mountRecitation(root,data){
   function spotlight(position){
     const key=position&&position.ref+":"+position.word;
     const next=key&&wordNodes.get(key);
+    // Only reveal the exact detected position, not skipped words or spans.
+    if(next && blind.checked){followedWords.add(key);updateMemoryWord(key,next);}
     if(lit===next)return false;
     lit?.classList.remove("current");lit?.removeAttribute("aria-current");lit=next;
     const ayah=next?position.ref.split(":")[1]:null;
@@ -882,9 +898,8 @@ export function mountRecitation(root,data){
       if(node.dataset.result!==state){node.dataset.result=state||"";}
       const detail=result.details?.get(key);
       if(detail?.kind==="possible_vowel"){const names={"َ":"fathah","ِ":"kasrah","ُ":"dammah"};node.title="Possible vowel difference: expected "+(names[detail.expected]||detail.expected)+", heard "+(names[detail.heard]||detail.heard)+". Replay and check with a teacher.";const label=node.querySelector(".recite-vowel-flag");if(label){label.hidden=false;label.textContent="Possible vowel · "+(names[detail.expected]||detail.expected)+" / "+(names[detail.heard]||detail.heard);}}
-      if(blind.checked && state==="matched" && !revealedWords.has(key)){
-        revealedWords.add(key);updateMemoryWord(key,node);
-      }
+      if(blind.checked && (state==="matched"||state==="flagged"))revealedWords.add(key);
+      updateMemoryWord(key,node);
     }
     for(const key of Object.keys(result.totals))scoreTotals[key].textContent=result.totals[key];
     const supported=[...wordNodes].reduce((sum,[key,node])=>sum+(result.words.get(key)==="matched"?(node.querySelector(".recite-script").textContent.match(/\p{L}/gu)||[]).length:0),0);
@@ -976,13 +991,14 @@ export function mountRecitation(root,data){
     if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
-    signal.hidden=true;revealedWords.clear();assistedWords.clear();updateMemory();progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
+    signal.hidden=true;revealedWords.clear();assistedWords.clear();followedWords.clear();progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
     save.hidden=player.hidden=reviewRecording.hidden=true;
     score=null;scoreCard.hidden=true;
     for(const line of ayahLines.values())delete line.dataset.result;
     for(const [ayah,button] of ayahButtons){delete button.dataset.result;button.setAttribute("aria-label","Jump to ayah "+ayah)}
     for(const node of wordNodes.values()){delete node.dataset.result;const label=node.querySelector(".recite-vowel-flag");if(label){label.hidden=true;label.textContent="";}node.removeAttribute("title");node.style.removeProperty("background-color");node.style.removeProperty("color");}
+    updateMemory();
   }
   async function finish(){
     if(!mic||closing)return;
