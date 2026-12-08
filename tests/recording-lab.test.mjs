@@ -147,3 +147,18 @@ test("repeating a short ambiguous word grades only the focused location",()=>{
   assert.ok(result.completed.has("2:11:2"));
   assert.ok(!result.completed.has("2:11:1"));
 });
+
+import {memoryWordPresentation} from "../recording_lab.js";
+test("memory mode immediately reveals the tracked word without marking pronunciation correct",()=>{
+ const base={blind:true,followed:false,revealed:false,assisted:false,state:"unverified",englishHints:false,showEnglish:true,showTransliteration:false};
+ assert.equal(memoryWordPresentation(base).visible,false);
+ assert.deepEqual(memoryWordPresentation({...base,followed:true}),{visible:true,english:true,transliteration:false,checking:true});
+ assert.equal(memoryWordPresentation({...base,followed:true,state:"matched"}).checking,false);
+ assert.equal(memoryWordPresentation({...base,state:"flagged"}).visible,true);
+ assert.equal(memoryWordPresentation({...base,assisted:true}).checking,false);
+ assert.equal(memoryWordPresentation({...base,showTransliteration:true}).transliteration,false);
+ assert.equal(memoryWordPresentation({...base,followed:true,showTransliteration:true}).transliteration,true);
+ const score=recitationScore(["2:11:1"]);
+ memoryWordPresentation({...base,followed:true});
+ assert.equal(score.snapshot().totals.matched,0);
+});
