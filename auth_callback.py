@@ -71,8 +71,12 @@ export default function({setTriggerValue, data}) {
         window.__amAuthPending = {kind:"tokens",payload:{access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),source: "email_link"}};
       }
     }
-    // A callback wins over an old stored session. Keep unverified callback
-    // credentials only in page memory, not in persistent storage.
+    // A stale/expired link must not erase an existing saved session.
+    // Attempt restoration first, then validate with Supabase before use.
+    if (window.__amAuthPending?.kind==="auth_error" && store?.getItem(key)) {
+      window.__amAuthPending=null;
+    }
+    // Fresh valid callback credentials remain in page memory until verified.
     if (window.__amAuthPending) {
       if (window.__amRestoreAttempted === ticket) return;
       window.__amRestoreAttempted = ticket;
@@ -216,10 +220,6 @@ def accept_magic_link_tokens():
         if st.session_state.pop("am_auth_return_home", False):
             st.query_params["area"] = "home"
         return
-    if ready in ("empty", "storage_unavailable"):
-        if ready == "storage_unavailable":
-            st.warning("Persistent browser storage is unavailable. Sign-in may not survive closing this browser.")
-        return
     error = result.auth_error
     if isinstance(error, dict) and error.get("ticket") == ticket:
         st.session_state["am_auth_error"] = (
@@ -232,6 +232,10 @@ def accept_magic_link_tokens():
     oauth = oauth if isinstance(oauth, dict) and oauth.get("ticket") == ticket else None
     payload = payload if isinstance(payload, dict) and payload.get("ticket") == ticket else None
     if not isinstance(oauth, dict) and not isinstance(payload, dict):
+        if ready in ("empty", "storage_unavailable"):
+            if ready == "storage_unavailable":
+                st.warning("Persistent browser storage is unavailable. Sign-in may not survive closing this browser.")
+            return
         st.info("Checking your saved session…")
         st.stop()
     try:
