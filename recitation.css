@@ -340,3 +340,7 @@ background-color:#061f23;background-image:radial-gradient(ellipse at 94% 4%,#c5e
 .recite-word[data-assisted="true"]{box-shadow:inset 0 -2px 0 #D4AF6A}
 .recite-translit{display:block;font:11px/1.4 system-ui;color:#E8C97A;text-align:center;max-width:180px;overflow-wrap:anywhere}
 .recite-translit[hidden]{display:none!important}
+
+.recite-vowel-flag{display:block;color:#FFD2CB;font:11px/1.4 system-ui;text-align:center;direction:ltr;max-width:160px;white-space:normal}
+.recite-vowel-flag[hidden]{display:none!important}
+.recite-source-link{display:inline-flex;align-items:center;justify-content:center;border:1px solid #D4AF6A66;border-radius:10px;padding:6px 9px;min-height:34px;font:11px system-ui;color:#F5E0A0;text-decoration:none;direction:ltr;align-self:center}
