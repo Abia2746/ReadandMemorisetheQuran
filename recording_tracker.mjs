@@ -107,24 +107,78 @@ function maddMeasurement(pcm,run,next,durations){
   return null;
 }
 
+// Independent, passage-scoped retry matcher. A location cue alone is never
+// a grade. Require the whole free-decoded phone sequence, a bounded start,
+// and a measured end pause or a second complete repetition.
+export function focusedWordRetry(phones,variants,pcm){
+  if(!Array.isArray(phones)||!Array.isArray(variants)||!pcm?.length)return null;
+  const audioEnd=pcm.length/16;
+  const quiet=(from,to)=>{
+    if(to-from<120 || from<0 || to>audioEnd)return false;
+    for(let t=Math.ceil(from/10)*10;t+10<=to;t+=10)
+      if(frameRms(pcm,t)>.003)return false;
+    return true;
+  };
+  for(const variant of variants){
+    if(typeof variant?.phones!=="string"||!variant.phones.length)continue;
+    const expected=[...variant.phones],n=expected.length;
+    const exact=xs=>xs.length===n && xs.every((p,i)=>p.p===expected[i] &&
+      Number.isFinite(p.conf)&&p.conf>=(SHORT_VOWELS.includes(p.p)?.78:.65) &&
+      Number.isFinite(p.start)&&Number.isFinite(p.end)&&p.end>p.start &&
+      (i===0||(p.start>=xs[i-1].end&&p.start-xs[i-1].end<=300))) &&
+      xs.reduce((sum,p)=>sum+p.conf,0)/n>=.82;
+    const startBound=i=>{
+      if(i===0)return phones[i].start<=180 || quiet(phones[i].start-130,phones[i].start);
+      return quiet(phones[i-1].end,phones[i].start);
+    };
+    // Only recent new evidence is eligible, never use stale earlier matches
+    // to grade the word just because the SDK moved its cursor.
+    for(let i=Math.max(0,phones.length-2*n-2);i+n<=phones.length;i++){
+      const xs=phones.slice(i,i+n),end=xs.at(-1).end;
+      if(audioEnd-end>1700 || audioEnd<end || !startBound(i)||!exact(xs))continue;
+      const next=phones[i+n];
+      const limit=next?Math.min(next.start,audioEnd):audioEnd;
+      if(quiet(end,Math.min(limit,end+180)))return {start:xs[0].start,end,paused:!!variant.paused};
+      if(!variant.paused && i+2*n<=phones.length && exact(phones.slice(i+n,i+2*n)) &&
+         phones[i+n].start-end>=0 && phones[i+n].start-end<=450)
+        return {start:xs[0].start,end,paused:false};
+    }
+  }
+  return null;
+}
+
 export function continuousTracker(reference,selection){
-  let expected="";const sites=new Map(),positions=new Map(),wordEnds=new Map();
+  let expected="";const sites=new Map(),positions=new Map(),wordEnds=new Map(),wordReferences=new Map();
   for(const a of reference.ayahs.filter(a=>a.s===selection.surah&&a.a>=selection.first&&a.a<=selection.end)){
     for(const [i,site] of maddSites(a))sites.set(expected.length+i,{...site,ref:a.s+":"+a.a,onset:expected.length+site.onset});
     a.w.forEach((word,i)=>{
       const start=expected.length+a.o[i],end=expected.length+(a.o[i+1]??a.p.length);
       for(let j=start;j<end;j++)positions.set(j,{ref:a.s+":"+a.a,word:i+1,arabic:word});
-      if(end>start)wordEnds.set(end-1,{start,key:a.s+":"+a.a+":"+(i+1)});
+      if(end>start){
+        const key=a.s+":"+a.a+":"+(i+1);
+        wordEnds.set(end-1,{start,key});
+        const connected=a.p.slice(a.o[i],a.o[i+1]??a.p.length);
+        const paused=a.iso?.[i];
+        const variants=[{phones:connected,paused:false}];
+        if(typeof paused==="string" && paused && paused!==connected)variants.push({phones:paused,paused:true});
+        wordReferences.set(key,variants);
+      }
     });
     expected+=a.p;
   }
   const recent=[],durations=[],notes=new Map(),pending=[],completed=new Set(),vowelFlags=new Map();
   let cursor=-1,read=0,active=null,latest=null,madd=null,beat=null,trustedFrom=Infinity;
+  const retryPhones=[];let focusedKey=null,focusTime=0,decodedPhones=0;
+  function focus(key,ms){
+    if(wordReferences.has(key)&&key!==focusedKey){focusedKey=key;focusTime=Number.isFinite(ms)?ms:0;}
+  }
   function ingest(evidence,pcm){
     for(;read<evidence.length;read++){
       const chunk=evidence[read];
       for(const phone of chunk.phonemes){
         const event={p:phone.p,start:phone.start*chunk.frameMs,end:(phone.end+1)*chunk.frameMs,conf:phone.conf,index:-1};
+        decodedPhones++;
+        retryPhones.push(event);if(retryPhones.length>160)retryPhones.shift();
         if(recent.length && event.start-recent.at(-1).end>900){
           // A restart after a pause needs fresh evidence before we locate
           // a word or use adjoining phones for a timing measurement.
@@ -201,10 +255,17 @@ export function continuousTracker(reference,selection){
         if(!latest||latest.end<=item.note.end)latest=item.note;
       }
     }
+    if(focusedKey && !completed.has(focusedKey) && !vowelFlags.has(focusedKey)){
+      // Allow the last second of decoded evidence around an SDK position lock:
+      // the lock can arrive after the acoustic frames that established it.
+      const available=retryPhones.filter(p=>p.end>=Math.max(0,focusTime-1000));
+      const hit=focusedWordRetry(available,wordReferences.get(focusedKey),pcm);
+      if(hit)completed.add(focusedKey);
+    }
     const last=recent.at(-1),pos=positions.get(cursor);
-    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd,completed,vowelFlags};
+    return {position:pos && last?{...pos,end:last.end}:null,beat,active,notes,latest,madd,completed,vowelFlags,decodedPhones};
   }
-  return {ingest};
+  return {ingest,focus};
 }
 
 function timingAdvice(note){
