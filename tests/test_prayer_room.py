@@ -103,5 +103,20 @@ class PrayerRoomTests(unittest.TestCase):
         self.assertEqual(state["coins"],250)
 
 
+    def test_letter_estimate_is_idempotent_and_survives_cloud_snapshot(self):
+        profile="account:example"
+        room.record_letter_estimate(profile,"recording-00001",12)
+        room.record_letter_estimate(profile,"recording-00001",12)
+        room.record_letter_estimate(profile,"recording-00002",8)
+        state=room.get_room_state(profile)
+        self.assertEqual(state["letter_estimate"],200)
+        self.assertEqual(state["xp"],0)
+        self.assertEqual(state["coins"],100)
+        snapshot=room.export_room_snapshot(profile)
+        room.import_room_snapshot("account:other",snapshot)
+        self.assertEqual(room.get_room_state("account:other")["letter_estimate"],200)
+        self.assertEqual(room.get_room_state("account:untouched")["letter_estimate"],0)
+
+
 if __name__ == "__main__":
     unittest.main()
