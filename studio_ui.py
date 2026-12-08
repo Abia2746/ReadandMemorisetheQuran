@@ -10,10 +10,12 @@ import json
 import logging
 import sqlite3
 import time
+import re
+import unicodedata
 
 import streamlit as st
 from live_auth import configured_api_key, issue_live_token
-from prayer_room import get_room_state, earn, earn_recording_review, buy, equip, unequip
+from prayer_room import get_room_state, earn, earn_recording_review, buy, equip, unequip, record_letter_estimate
 from prayer_clock import room_prayer_times, CITIES
 # Streamlit can retain imported planner modules across source hot reloads.
 import importlib
@@ -151,7 +153,7 @@ def render_studio(
         "room": room_data,
         "prayerClock": prayer_clock,
         "roomMessage": st.session_state.get("_am_room_feedback", ""),
-        "completedRecording": st.session_state.get("_am_completed_live_recordings", {}).get((profile, key)),
+        "completedRecording": st.session_state.get("_am_completed_live_recordings", {}).get((profile, key)) or (review or {}).get("live_recording"),
         "cloudAvailable": bool(configured_api_key()),
         "cloudSession": cloud_session,
         "cloudError": st.session_state.get("_am_live_cloud_error", ""),
@@ -254,8 +256,10 @@ def render_studio(
                         from cloud_learning import backup_hifdh_plan
                         backup_hifdh_plan()
                         st.session_state["_am_plan_cloud_saved"] = True
+                        st.session_state.pop("_am_plan_sync_failed_for", None)
                     except Exception:
                         st.session_state["_am_plan_cloud_saved"] = False
+                        st.session_state["_am_plan_sync_failed_for"] = account["user_id"]
                         st.session_state["_am_plan_feedback"] += (
                             " Saved here, but cloud backup failed. Please retry after reconnecting."
                         )
@@ -310,12 +314,54 @@ def render_studio(
                         if row[0] in validated:
                             raise ValueError("Duplicate word reference.")
                         validated[row[0]] = row[1]
+                    assisted = room_action.get("assisted", [])
+                    if not isinstance(assisted,list) or len(assisted)>len(validated) or any(not isinstance(k,str) or k not in validated for k in assisted):
+                        raise ValueError("Invalid assisted word evidence.")
+                    assisted = sorted(set(assisted))
+                    for k in assisted:
+                        if validated[k] == "matched":
+                            validated[k] = "unverified"
+                    vowel_flags = []
+                    for entry in room_action.get("vowelFlags", [])[:len(validated)]:
+                        if not isinstance(entry,list) or len(entry)!=2 or not isinstance(entry[1],dict):
+                            continue
+                        k, detail = entry
+                        if not isinstance(k,str) or validated.get(k)!="flagged":
+                            continue
+                        expected, heard = detail.get("expected"), detail.get("heard")
+                        if expected in ("َ","ِ","ُ") and heard in ("َ","ِ","ُ") and expected!=heard:
+                            vowel_flags.append([k,{"kind":"possible_vowel","expected":expected,"heard":heard}])
                     totals = {state: sum(v == state for v in validated.values()) for state in ("matched", "flagged", "unverified")}
-                    if not totals["matched"]:
-                        raise ValueError("No words could be matched reliably; no recording reward awarded.")
-                    feedback = earn_recording_review(profile, surah, first, last, action_id)
+                    # Compute from the authoritative displayed Arabic, not a client-supplied total.
+                    counters = {}
+                    letter_count = 0
+                    for word in words:
+                        verse = int(word["ayah"])
+                        counters[verse] = counters.get(verse,0)+1
+                        k = f"{surah}:{verse}:{counters[verse]}"
+                        if validated.get(k)=="matched":
+                            letter_count += sum(unicodedata.category(ch).startswith("L") and "ARABIC" in unicodedata.name(ch,"") for ch in str(word.get("ar","")))
+                    estimate = record_letter_estimate(profile,action_id,letter_count)
+                    feedback = (earn_recording_review(profile,surah,first,last,action_id) if totals["matched"]
+                                else {"ok":True,"message":"Practice saved; no unaided word match verified."})
+                    record = {"id":action_id,"surah":surah,"first":first,"last":last,"words":list(validated.items()),
+                              "assisted":assisted,"vowelFlags":vowel_flags,"letter_estimate":letter_count*10,**totals}
                     saved_results = st.session_state.setdefault("_am_completed_live_recordings", {})
-                    saved_results[(profile, key)] = {"id": action_id, "surah": surah, "first": first, "last": last, "words": list(validated.items()), **totals}
+                    saved_results[(profile,key)] = record
+                    if account:
+                        passage_key=f"{surah}:{first}-{last}|recitation"
+                        saved_review=st.session_state.setdefault("results",{}).setdefault(passage_key,{})
+                        saved_review["live_recording"]=record
+                        try:
+                            from cloud_learning import save_recitation_review
+                            save_recitation_review(passage_key,saved_review)
+                            st.session_state.pop("_am_review_sync_failed",None)
+                        except Exception:
+                            st.session_state["_am_review_sync_failed"]=account["user_id"]
+                            feedback["message"] += " Practice result is saved for this visit; cloud sync pending."
+                    feedback["message"] += f" · {letter_count*10} illustrative letter-based estimate (not measured divine reward)."
+                    # A repeated reward request may still need to sync the saved result.
+                    feedback["ok"]=True
                     # Bound session memory; this is only the latest practice result.
                     while len(saved_results) > 20:
                         saved_results.pop(next(iter(saved_results)))
@@ -349,8 +395,10 @@ def render_studio(
                         from cloud_learning import backup_prayer_room
                         backup_prayer_room()
                         st.session_state.pop("_am_room_sync_failed", None)
+                        st.session_state.pop("_am_room_sync_failed_for", None)
                     except Exception:
                         st.session_state["_am_room_sync_failed"] = True
+                        st.session_state["_am_room_sync_failed_for"] = account["user_id"]
                         st.session_state["_am_room_feedback"] += (
                             " Your room was saved locally, but cloud backup is pending."
                         )
