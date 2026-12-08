@@ -47,19 +47,27 @@ test("leaving Memorise cancels an unfinished step",async()=>{
 });
 import {orderedEnglishHints,teacherExpression,recitationScore,recitationInput} from "../recording_lab.js";
 
-test("score separates confirmed word errors, exact matches and unverified words",()=>{
+test("location locks and audit intervals never grade whole words; flags remain sticky",()=>{
   const score=recitationScore(["1:1:1","1:1:2","1:1:3","1:2:1"]);
   const ref=(ayah,word)=>({surah:1,ayah,word});
   score.event({type:"position",state:"locked",observed:[{per:0,cost:0,confidence:.95,
     span:{start:ref(1,1),end:ref(1,2)}}]});
-  const flag={type:"checker",id:"one",errorClass:"omitted_word",location:ref(1,3)};
-  score.event({...flag,state:"suspected"});
-  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:2,flagged:0,unverified:1});
-  score.event({...flag,state:"confirmed"});
-  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:2,flagged:1,unverified:0});
-  score.event({...flag,state:"resolved"});
+  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:0,flagged:0,unverified:3});
   score.audit([{ref:"1:1",index:2,interval:{start:2,end:3}}]);
-  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:3,flagged:0,unverified:0});
+  assert.equal(score.snapshot().totals.matched,0);
+  score.complete(["1:1:1","1:1:2"]);
+  assert.equal(score.snapshot().totals.matched,2);
+  const flag={type:"checker",id:"one",errorClass:"omitted_word",location:ref(1,3)};
+  score.event({...flag,state:"confirmed"});
+  score.event({...flag,state:"resolved"});
+  score.complete(["1:1:3"]);
+  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:2,flagged:1,unverified:0});
+  score.assist("1:1:2");
+  score.vowels(new Map([["1:1:1",{expected:"َ",heard:"ُ",confidence:.95}]]));
+  score.complete(["1:1:1","1:1:2"]);
+  assert.deepEqual(score.snapshot().verses.get("1:1"),{matched:0,flagged:2,unverified:1});
+  assert.equal(score.snapshot().assisted.has("1:1:2"),true);
+  assert.equal(score.snapshot().details.get("1:1:1").kind,"possible_vowel");
   assert.deepEqual(score.snapshot().verses.get("1:2"),{matched:0,flagged:0,unverified:1});
 });
 
@@ -105,4 +113,14 @@ test("passage tracking reacquires a unique suffix after a low-confidence phone",
   const result=tracker.ingest([chunk],new Float32Array(16000));
   assert.equal(result.position.ref,"2:2");assert.equal(result.position.word,1);
   assert.equal(result.completed.size,0);
+});
+
+test("a high-confidence substituted short vowel prevents completion of that word",()=>{
+  const row={s:2,a:1,p:"بَتِ",o:[0,4],w:["بَتِ"],iso:["بَت"]};
+  const tracker=continuousTracker({ayahs:[row]},{surah:2,first:1,end:1});
+  const evidence=[{frameMs:10,phonemes:[..."بَتُ"].map((p,i)=>({p,start:i*2,end:i*2,conf:.99}))}];
+  const result=tracker.ingest(evidence,new Float32Array(16000));
+  assert.equal(result.completed.size,0);
+  assert.equal(result.vowelFlags.get("2:1:1").expected,"ِ");
+  assert.equal(result.vowelFlags.get("2:1:1").heard,"ُ");
 });
