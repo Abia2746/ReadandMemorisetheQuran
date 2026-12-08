@@ -656,6 +656,7 @@ export function mountRecitation(root,data){
   const status=add("p","Audio stays in this browser. Tap Stop recording when you finish.",footer);
   status.className="recite-status";
   status.setAttribute("role","status");
+  const signal=add("p","",footer);signal.className="recite-signal";signal.hidden=true;
   const focusNote=add("p","Browser controls stay visible in Focus view.",footer);focusNote.className="recite-focus-note";
   if(navigator.maxTouchPoints>1 && /iPad|Macintosh/.test(navigator.userAgent)){
     focusNote.textContent="For a toolbar-free view on iPad, use Safari’s Share menu → Add to Home Screen. Turn on Open as Web App if shown.";
@@ -975,7 +976,7 @@ export function mountRecitation(root,data){
     if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
-    revealedWords.clear();assistedWords.clear();updateMemory();progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
+    signal.hidden=true;revealedWords.clear();assistedWords.clear();updateMemory();progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
     save.hidden=player.hidden=reviewRecording.hidden=true;
     score=null;scoreCard.hidden=true;
@@ -985,6 +986,7 @@ export function mountRecitation(root,data){
   }
   async function finish(){
     if(!mic||closing)return;
+    signal.hidden=true;
     closing=true;stop.disabled=true;clearInterval(healthTimer);
     let completedReward=null;
     const pendingPraise=voiceLine;voiceLine=false;
@@ -1108,11 +1110,13 @@ export function mountRecitation(root,data){
       session=take;
       let heard=null,lastMadd=null,feedbackUntil=0,allowPassageMatch=true;
       let resumeAfter=0,lastCoachAt=-Infinity,lastLock=-Infinity,lastAudio=performance.now();
-      let lastMove=lastAudio,lastSpeech=-Infinity,loudness=-60;
+      let lastMove=lastAudio,lastSpeech=-Infinity,levelDb=-Infinity;
+      let lastDecodeAt=-Infinity,previousDecoded=0;
       const praisedVerses=new Set();
       const recordStatus="Listening across the selected ayahs · tap Stop recording when finished";
       function accept(word){
         heard=word;
+        tracker.focus(word.ref+":"+word.word,count/16);
         if(spotlight(word)){
           lastMove=performance.now();
           if(lastMove>=feedbackUntil)guide();
@@ -1167,7 +1171,10 @@ export function mountRecitation(root,data){
         if(now-lastCoachAt<65)return;
         lastCoachAt=now;
         autoState=tracker.ingest(take.evidence(),samples.subarray(0,count));
-        const {madd,position,completed}=autoState;
+        const {madd,position,completed,decodedPhones}=autoState;
+        if(decodedPhones>previousDecoded){previousDecoded=decodedPhones;lastDecodeAt=now;}
+        const focused=heard&&heard.ref+":"+heard.word;
+        if(focused && completed.has(focused))lastMove=now;
         // A short phrase may match the selected passage before the SDK can
         // distinguish it across the whole Quran. Keep a later SDK lock first.
         if(count/16-lastLock>400 && allowPassageMatch && position &&
@@ -1200,8 +1207,10 @@ export function mountRecitation(root,data){
       startupStage="audio capture";
       mic=await awaitRecorderStep(engine.listen(captureInput,{prepared,vad:false,onLevel:db=>{
         const now=performance.now();lastAudio=now;
-        loudness=Math.max(db,loudness-.25);
-        if(db< -43 || (db< -30 && db<loudness-14))quietSince??=now;
+        levelDb=Number.isFinite(db)?db:-Infinity;
+        // Do not compare a quiet learner against an earlier loud syllable.
+        // Keep low-level microphone audio flowing into the acoustic model.
+        if(levelDb < -54)quietSince??=now;
         else{quietSince=null;lastSpeech=now;if(utterance || spoken)cancelVoice();}
       },onError:()=>{
         if(session===take){interrupted=true;if(mic)void finish()}
@@ -1213,14 +1222,30 @@ export function mountRecitation(root,data){
       stop.disabled=false;
       healthTimer=setInterval(()=>{
         const now=performance.now();
-        const message=now-lastAudio>2800?"Microphone signal paused. Stop and start again if it does not return.":
-          captureInput.backlog>1800?"Speech model catching up. Allow a short pause.":
-          now-lastSpeech<500 && now-lastMove>3200?"Listening for your place. Try repeating the last word.":recordStatus;
+        // A last decoded phoneme may become a complete isolated word once
+        // enough trailing silence arrives, even without a new decoder event.
+        try{coachFromEvidence()}catch(error){console.warn("Live recognition update unavailable",error?.name||"Error")}
+        const inputPaused=now-lastAudio>2800;
+        const recentSpeech=now-lastSpeech<1400 || now-lastDecodeAt<1400;
+        const backlog=captureInput.backlog;
+        const focusKey=heard&&heard.ref+":"+heard.word;
+        const awaitingWord=focusKey && score.snapshot().words.get(focusKey)==="unverified";
+        const message=inputPaused?"Microphone input paused. Stop and start again if it does not return.":
+          backlog>1800?"Speech model catching up. Allow a short pause.":
+          recentSpeech && awaitingWord && now-lastMove>1800?"Voice received. Checking the highlighted word — repeat it, then leave a brief pause.":
+          recentSpeech && now-lastDecodeAt>2200?"Voice received, but the model has not resolved the sounds yet.":
+          recordStatus;
         if(message!==status.textContent)status.textContent=message;
-        if(now-lastAudio>2800 || (quietSince!==null && now-quietSince>6500 && now>=feedbackUntil)){if(coach.dataset.state!=="quiet" && voiceEnabled.checked && arabicVoice())voiceLine=true;say("quiet","I can’t hear you clearly. Recite when ready.");}
-        else if(coach.dataset.state==="quiet" && quietSince===null){if(heard)guide();else say("listening","I’m listening.");}
+        signal.hidden=false;
+        signal.textContent=inputPaused?"Microphone: no recent audio":
+          "Microphone: "+(Number.isFinite(levelDb)?Math.round(levelDb)+" dBFS":"receiving")+" · "+(recentSpeech?"voice detected":"waiting for voice")+" · "+previousDecoded+" decoded sounds";
+        if(inputPaused || (!recentSpeech && quietSince!==null && now-quietSince>6500 && now>=feedbackUntil)){
+          say("quiet",inputPaused?"Microphone audio has paused.":"Recite when you’re ready.");
+        }else if(coach.dataset.state==="quiet" && recentSpeech){
+          if(heard)guide();else say("listening","I’m listening.");
+        }
         if(now-lastAudio<500)praiseInPause();
-      },450);
+      },220);
       setPreparation(false);reader.classList.remove("nurani-starting");reader.classList.add("nurani-live");navigation.hidden=true;controls.hidden=false;start.hidden=true;stop.hidden=false;progress.hidden=false;
       paintScore(score.snapshot());
       teacherMotion?.react("guide");
