@@ -18,6 +18,7 @@ from app.routers.billing import current_user, db_conn
 from app.services.billing import User, resolve_entitlement
 from app.services.learning import compute_plan_state, build_ics, reward_milestone
 from app.services.quran_metadata import AYAHS, valid_verse
+from app.services.hifdh_inventory import compact_inventory, validate_range
 
 router=APIRouter(prefix="/api/learning",tags=["learning"])
 
@@ -135,6 +136,61 @@ async def today_plan(user:User=Depends(current_user),conn:asyncpg.Connection=Dep
     return {"configured":True,**state}
 
 
+async def _inventory(conn, user_id):
+    rows = await conn.fetch(
+        "SELECT surah,ayah FROM memorised_verses WHERE user_id=$1 ORDER BY surah,ayah",
+        user_id,
+    )
+    return compact_inventory(rows)
+
+
+class InventoryChange(BaseModel):
+    surah: int = Field(ge=1, le=114, strict=True)
+    first: int = Field(ge=1, le=286, strict=True)
+    last: int = Field(ge=1, le=286, strict=True)
+    operation: Literal["add", "remove"]
+    confirmed: bool = False
+
+
+@router.get("/inventory")
+async def get_inventory(user: User = Depends(current_user),
+                        conn: asyncpg.Connection = Depends(db_conn)):
+    return await _inventory(conn, user.id)
+
+
+@router.post("/inventory")
+async def change_inventory(body: InventoryChange,
+                           user: User = Depends(current_user),
+                           conn: asyncpg.Connection = Depends(db_conn)):
+    try:
+        validate_range(body.surah, body.first, body.last)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if body.operation == "remove" and not body.confirmed:
+        raise HTTPException(422, "Confirm removal of the selected ayahs.")
+    async with conn.transaction():
+        # Serialize edits against daily completion for this account.
+        await conn.execute("SELECT 1 FROM users WHERE id=$1 FOR UPDATE", user.id)
+        if body.operation == "add":
+            changed = await conn.fetch(
+                """INSERT INTO memorised_verses(user_id,surah,ayah)
+                   SELECT $1,$2,n FROM generate_series($3::integer,$4::integer) AS verses(n)
+                   ON CONFLICT(user_id,surah,ayah) DO NOTHING RETURNING ayah""",
+                user.id, body.surah, body.first, body.last,
+            )
+        else:
+            changed = await conn.fetch(
+                """DELETE FROM memorised_verses
+                   WHERE user_id=$1 AND surah=$2 AND ayah BETWEEN $3 AND $4
+                   RETURNING ayah""",
+                user.id, body.surah, body.first, body.last,
+            )
+        state = await _inventory(conn, user.id)
+    # Historical sessions, flagged words and cosmetic earned rewards stay intact.
+    # The plan itself recomputes its remaining verses from this inventory.
+    return {**state, "changed": len(changed), "self_reported": True}
+
+
 class CompleteDay(BaseModel):
     plan_id: UUID
 
@@ -143,6 +199,7 @@ class CompleteDay(BaseModel):
 async def complete_day(body:CompleteDay,user:User=Depends(current_user),
                        conn:asyncpg.Connection=Depends(db_conn)):
     async with conn.transaction():
+        await conn.execute("SELECT 1 FROM users WHERE id=$1 FOR UPDATE",user.id)
         plan=await _owned_plan(conn,user,body.plan_id)
         state=await compute_plan_state(conn,user.id,plan)
         day=date.fromisoformat(state["today"])
