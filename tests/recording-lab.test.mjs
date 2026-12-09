@@ -162,3 +162,25 @@ test("memory mode immediately reveals the tracked word without marking pronuncia
  memoryWordPresentation({...base,followed:true});
  assert.equal(score.snapshot().totals.matched,0);
 });
+
+import {assessWordWindow} from "../recording_tracker.mjs";
+test("contextual word assessment resolves continuous recitation without a perfect global lock",()=>{
+ const seq=(s,conf=.79)=>[...s].map((p,i)=>({p,conf,start:i*50,end:i*50+40}));
+ const voiced=new Float32Array(16000).fill(.02),silent=new Float32Array(16000);
+ const ctx={before:"سد",after:"من",focusAt:300},v=[{phones:"بَتِ"}];
+ assert.equal(assessWordWindow(seq("سدبَتِمن"),v,voiced,ctx).kind,"matched");
+ const wrong=assessWordWindow(seq("سدبَتُمن",.92),v,voiced,ctx);
+ assert.equal(wrong.kind,"possible_vowel");assert.equal(wrong.expected,"ِ");assert.equal(wrong.heard,"ُ");
+ assert.equal(assessWordWindow(seq("سدبَتمن",.95),v,voiced,ctx),null);
+ assert.equal(assessWordWindow(seq("سدبَتِمك",.95),v,voiced,ctx),null);
+ assert.equal(assessWordWindow(seq("سكبَتِمن",.95),v,voiced,ctx),null);
+ const weak=seq("سدبَتِمن",.95);weak[5].conf=.55;
+ assert.equal(assessWordWindow(weak,v,voiced,ctx),null);
+ assert.equal(assessWordWindow(seq("بَتِ"),v,silent,{focusAt:200}).kind,"matched");
+ assert.ok(assessWordWindow(seq("بَت"),[{phones:"بَت",paused:true}],silent,{focusAt:200}).paused);
+ assert.equal(assessWordWindow(seq("بَت"),[{phones:"بَت",paused:true}],voiced,{focusAt:200}),null);
+ const row={s:2,a:11,p:"سدبَتِمن",o:[0,2,6,8],w:["سد","بَتِ","من"],iso:["سد","بَت","من"]};
+ const tracker=continuousTracker({ayahs:[row]},{surah:2,first:11,end:11});tracker.focus("2:11:2",300);
+ const decoded=seq("سدبَتِمن").map(p=>({p:p.p,conf:p.conf,start:p.start/10,end:p.end/10-1}));
+ assert.ok(tracker.ingest([{frameMs:10,phonemes:decoded}],voiced).completed.has("2:11:2"));
+});
