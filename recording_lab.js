@@ -737,7 +737,8 @@ export function mountRecitation(root,data){
   try{history=practiceHistory(localStorage,data.profile,data.countsCsv.split(",").map(Number))}catch{}
   let wordNodes=new Map(),lit=null,filter="all",currentAyah=null,followFrame=0;
   const ayahButtons=new Map(),ayahLines=new Map();
-  const hintsByWord=new Map(),revealedWords=new Set(),assistedWords=new Set(),followedWords=new Set(),previewByAyah=new Map();
+  const hintsByWord=new Map(),revealedWords=new Set(),assistedWords=new Set(),followedWords=new Set(),followedAt=new Map(),previewByAyah=new Map();
+  let assessmentFinished=false;
   for(const word of data.preview||[]){
     const ayah=String(word.ayah);
     if(!previewByAyah.has(ayah))previewByAyah.set(ayah,[]);
@@ -756,7 +757,11 @@ export function mountRecitation(root,data){
     if(translit)translit.hidden=!(view.transliteration && translit.textContent);
     if(assistedWords.has(key))node.dataset.assisted="true";else delete node.dataset.assisted;
     const checking=node.querySelector(".recite-checking");
-    if(checking)checking.hidden=!view.checking;
+    if(checking){
+      checking.hidden=!view.checking;
+      const elapsed=performance.now()-(followedAt.get(key)??performance.now());
+      checking.textContent=assessmentFinished||elapsed>=2200?"Not verified · repeat":"Checking pronunciation";
+    }
     node.querySelector(".recite-blank").hidden=view.visible || !clue.hidden;
   }
   function revealGap(key,node){
@@ -865,7 +870,7 @@ export function mountRecitation(root,data){
     const key=position&&position.ref+":"+position.word;
     const next=key&&wordNodes.get(key);
     // Only reveal the exact detected position, not skipped words or spans.
-    if(next && blind.checked){followedWords.add(key);updateMemoryWord(key,next);}
+    if(next && blind.checked){if(!followedWords.has(key))followedAt.set(key,performance.now());followedWords.add(key);updateMemoryWord(key,next);}
     if(lit===next)return false;
     lit?.classList.remove("current");lit?.removeAttribute("aria-current");lit=next;
     const ayah=next?position.ref.split(":")[1]:null;
@@ -882,6 +887,7 @@ export function mountRecitation(root,data){
     return true;
   }
   function paintScore(result,finished=false){
+    assessmentFinished=finished;
     for(const [ref,counts] of result.verses){
       const state=counts.flagged?"flagged":!counts.unverified?"matched":
         finished && counts.matched?"unverified":"";
@@ -991,7 +997,7 @@ export function mountRecitation(root,data){
     if(!reviewPane.hidden)showReview(false);
     cancelVoice();quietSince=null;canvas.scrollTop=0;
     clearAudit?.();clearAudit=null;report.replaceChildren();metrics.replaceChildren();spotlight(null);
-    signal.hidden=true;revealedWords.clear();assistedWords.clear();followedWords.clear();progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
+    signal.hidden=true;revealedWords.clear();assistedWords.clear();followedWords.clear();followedAt.clear();assessmentFinished=false;progress.value=0;for(const [key,n] of wordNodes){n.classList.remove("review");n.onclick=()=>revealGap(key,n);n.setAttribute("role","button");n.tabIndex=0;n.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();n.click()}}}
     if(url){player.pause();player.removeAttribute("src");player.load();URL.revokeObjectURL(url);url=null}
     save.hidden=player.hidden=reviewRecording.hidden=true;
     score=null;scoreCard.hidden=true;
@@ -1122,7 +1128,7 @@ export function mountRecitation(root,data){
 
       startupStage="recognition session";
       const take=engine.startMemorization({surah:selection.surah,fromAyah:selection.first,toAyah:selection.end},
-        {confirm:{after:"next-word"},minConfidence:.60});
+        {confirm:{after:"delay",ms:650},minConfidence:.60,countSelfCorrections:true});
       session=take;
       let heard=null,lastMadd=null,feedbackUntil=0,allowPassageMatch=true;
       let resumeAfter=0,lastCoachAt=-Infinity,lastLock=-Infinity,lastAudio=performance.now();
@@ -1130,9 +1136,9 @@ export function mountRecitation(root,data){
       let lastDecodeAt=-Infinity,previousDecoded=0;
       const praisedVerses=new Set();
       const recordStatus="Listening across the selected ayahs · tap Stop recording when finished";
-      function accept(word){
+      function accept(word,timeMs){
         heard=word;
-        tracker.focus(word.ref+":"+word.word,count/16);
+        tracker.focus(word.ref+":"+word.word,Number.isFinite(timeMs)?timeMs:count/16);
         if(spotlight(word)){
           lastMove=performance.now();
           if(lastMove>=feedbackUntil)guide();
@@ -1162,7 +1168,7 @@ export function mountRecitation(root,data){
         const word=trackedWord(event,selection);
         if(word){
           lastLock=count/16;allowPassageMatch=true;
-          accept(word);
+          accept(word,event.timeMs);
         }else if(event.state==="lost"){
           lastLock=-Infinity;
           allowPassageMatch=true;
@@ -1195,7 +1201,7 @@ export function mountRecitation(root,data){
         // distinguish it across the whole Quran. Keep a later SDK lock first.
         if(count/16-lastLock>400 && allowPassageMatch && position &&
            position.end>Math.max(resumeAfter,lastLock-250) && count/16-position.end<1500){
-          accept(position);
+          accept(position,position.end);
         }
         const newlyFlagged=score.vowels(autoState.vowelFlags);
         const newlyMatched=allowPassageMatch && score.complete(completed);
@@ -1240,16 +1246,18 @@ export function mountRecitation(root,data){
         const now=performance.now();
         // A last decoded phoneme may become a complete isolated word once
         // enough trailing silence arrives, even without a new decoder event.
-        try{coachFromEvidence()}catch(error){console.warn("Live recognition update unavailable",error?.name||"Error")}
+        let assessmentError=false;
+        try{coachFromEvidence()}catch(error){assessmentError=true;console.warn("Live recognition update unavailable",error?.name||"Error")}
+        for(const key of followedWords){const node=wordNodes.get(key);if(node&&node.dataset.result!=="matched"&&node.dataset.result!=="flagged")updateMemoryWord(key,node);}
         const inputPaused=now-lastAudio>2800;
         const recentSpeech=now-lastSpeech<1400 || now-lastDecodeAt<1400;
         const backlog=captureInput.backlog;
         const focusKey=heard&&heard.ref+":"+heard.word;
         const awaitingWord=focusKey && score.snapshot().words.get(focusKey)==="unverified";
-        const message=inputPaused?"Microphone input paused. Stop and start again if it does not return.":
+        const message=assessmentError?"Word assessment failed. Stop recording and retry; no guessed grade will be assigned.":inputPaused?"Microphone input paused. Stop and start again if it does not return.":
           backlog>1800?"Speech model catching up. Allow a short pause.":
-          recentSpeech && awaitingWord && now-lastMove>1800?"Voice received. Checking the highlighted word — repeat it, then leave a brief pause.":
           recentSpeech && now-lastDecodeAt>2200?"Voice received, but the model has not resolved the sounds yet.":
+          awaitingWord && now-lastMove>2200?"Word not yet verified. Repeat naturally; a brief pause may help.":
           recordStatus;
         if(message!==status.textContent)status.textContent=message;
         signal.hidden=false;
