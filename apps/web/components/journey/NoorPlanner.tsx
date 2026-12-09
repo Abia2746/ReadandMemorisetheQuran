@@ -59,9 +59,14 @@ function StudyGroup({title,subtitle,items,accent}:{
 
 export function NoorPlanner(){
  const auth=useStudyAuth();
+ // Remount all account-owned UI state when identity changes; never display
+ // the preceding learner's plan, inventory, or cosmetic wallet.
+ return <NoorPlannerBody key={auth.isSignedIn?auth.user?.profile.sub||"authenticated":"guest"} auth={auth}/>;
+}
+function NoorPlannerBody({auth}:{auth:ReturnType<typeof useStudyAuth>}){
  const [config,setConfig]=useState<Config>(defaults);
  const [state,setState]=useState<PlanState|null>(null);
- const [loading,setLoading]=useState(false);
+ const [loading,setLoading]=useState(auth.isSignedIn);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -162,6 +167,7 @@ export function NoorPlanner(){
      {auth.configured&&<button type="button" onClick={()=>{void auth.signIn()}} className="am-gold-action mt-4">Sign in to begin</button>}
      {!auth.configured&&<p className="mt-4 text-sm text-[#B9D7CB]">Secure study accounts are not configured on this deployment yet.</p>}
    </section>}
+   {!loading&&auth.isSignedIn&&!state&&<button type="button" className="am-small-action" onClick={()=>{setLoading(true);setError("");void fetchPlan().catch(e=>setError(e instanceof Error?e.message:"Planner unavailable")).finally(()=>setLoading(false))}}>Retry loading plan</button>}
    {loading&&<p role="status" className="text-[#D2E8DA]">Loading your saved plan…</p>}
    {auth.isSignedIn&&<div key={auth.user?.profile.sub} className="space-y-5">
      <HifdhInventory key={auth.user?.profile.sub} onChanged={fetchPlan}/>
@@ -214,7 +220,7 @@ export function NoorPlanner(){
          </button>
        </div>
      </>}
-     {(!state?.configured||expanded)&&<form onSubmit={e=>{e.preventDefault();void save()}}
+     {state&&(!state.configured||expanded)&&<form onSubmit={e=>{e.preventDefault();void save()}}
        className="rounded-2xl border border-[#C9A24B44] bg-[#123D35] p-5">
        <h2 className="mb-4 font-editorial text-xl text-[#F5E0A0]">Shape your study routine</h2>
        <div className="grid gap-4 sm:grid-cols-2">
