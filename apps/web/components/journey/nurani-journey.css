@@ -1,0 +1,33 @@
+/* Scoped Nurani Journey: never change the legacy Streamlit or Mushaf screens. */
+body:has(.nurani-journey){background:radial-gradient(ellipse at 8% 12%,#71b49a44,transparent 34%),radial-gradient(ellipse at 94% 85%,#6aab9340,transparent 36%),linear-gradient(145deg,#0B2E25,#071f26 55%,#0b3630);background-attachment:fixed}
+body:has(.nurani-journey) .am-global-footer{display:none}
+.nurani-journey{color:#F7F0DD;min-height:100dvh;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(32px,env(safe-area-inset-bottom))}
+.nurani-journey :is(header,nav){border-color:#C9A24B66}
+.nj-nav{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #C9A24B44}
+.nj-nav a{flex:1;text-align:center;min-height:44px;padding:12px;border-radius:999px;font-size:13px;color:#F7F0DD;border:1px solid #C9A24B55}
+.nj-nav a[aria-current=page]{color:#0B2E25;background:linear-gradient(#f5e0a0,#c9a24b)}
+.nurani-journey :is(.am-field,.am-small-action){background:#103e35;color:#F7F0DD;border:1px solid #C9A24B66;min-height:44px}
+.nurani-journey .am-gold-action{background:linear-gradient(#f5e0a0,#c9a24b);color:#0B2E25;min-height:44px}
+.nurani-journey :is(.rounded-2xl,.rounded-xl):not(.nj-inventory){box-shadow:inset 0 1px 0 #e3ffe51a;background-image:linear-gradient(140deg,#c4f2de14,transparent);backdrop-filter:blur(16px)}
+.nj-inventory{border:1px solid #C9A24B77;border-radius:24px;background:linear-gradient(145deg,#c4f2de1c,#0b2e2588);box-shadow:inset 0 1px 2px #e8f9e34a,0 12px 32px #001c1840;backdrop-filter:blur(22px);padding:clamp(16px,3vw,28px);display:grid;gap:14px}
+.nj-eyebrow{font-size:11px;letter-spacing:.18em;color:#E8C97A;font-weight:600}
+.nj-inventory h2{color:#F7F0DD}.nj-muted{font-size:13px;line-height:1.6;color:#D2E8DA}
+.nj-count{font:600 clamp(22px,4vw,36px)/1.2 Georgia,serif;color:#F5E0A0}.nj-count small{font-size:.52em;font-weight:400}
+.nj-progress{height:5px;border-radius:8px;background:#ffffff18;overflow:hidden}.nj-progress span{display:block;height:100%;background:linear-gradient(90deg,#C9A24B,#F5E0A0)}
+.nj-fields{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;border:0}
+.nj-fields label{font-size:12px;display:grid;gap:5px;min-width:0}
+.nj-fields label:first-child{grid-column:1/-1}
+.nj-fields :is(select,input),.nj-inventory button{border:1px solid #C9A24B77;border-radius:14px;background:#143e36;color:#F7F0DD;min-height:44px;min-width:0;padding:10px 12px;width:100%}
+.nj-inventory button{cursor:pointer;font-size:13px;font-weight:600}.nj-inventory button:disabled{opacity:.5;cursor:default}
+.nj-inventory .nj-gold{background:linear-gradient(#f5e0a0,#c9a24b);color:#0B2E25}
+.nj-inventory .nj-remove{border-color:#dca09a99;color:#F7CFCA;background:#813d392b}
+.nj-fields .nj-remove{grid-column:1/-1}
+.nj-inventory details{border:1px solid #C9A24B44;padding:12px;border-radius:14px}
+.nj-inventory summary{cursor:pointer;color:#E8C97A;min-height:36px;padding:7px 0}
+.nj-range{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-top:1px solid #C9A24B33}
+.nj-range>div,.nj-confirm>div{display:flex;gap:8px;flex-wrap:wrap}
+.nj-range button,.nj-confirm button{width:auto}
+.nj-confirm{border:1px solid #dca09a99;padding:12px;border-radius:14px;display:grid;gap:10px}
+.nj-error{color:#FFD2CB}
+@media(max-width:420px){.nj-inventory{padding:14px}.nj-fields{gap:8px}.nj-fields button{padding:9px 6px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.nurani-journey *{scroll-behavior:auto!important}}
