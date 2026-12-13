@@ -26,12 +26,16 @@ if getattr(_planner, "_LOADED_SOURCE_MTIME", None) != _planner_revision:
     _planner._LOADED_SOURCE_MTIME = _planner_revision
 from hifdh_planner import get_state as hifdh_state, save_plan as hifdh_save, finish_today as hifdh_finish, build_calendar as hifdh_calendar
 
-from recording_bundle import load_recording_bundle
+import recording_bundle as _recording_bundle
+_bundle_revision = Path(_recording_bundle.__file__).stat().st_mtime_ns
+if getattr(_recording_bundle, "_LOADED_SOURCE_MTIME", None) != _bundle_revision:
+    importlib.reload(_recording_bundle)
+    _recording_bundle._LOADED_SOURCE_MTIME = _bundle_revision
 from hifdh_planner import AYAHS, record_verse_recall, verse_reviews, today_local, add_inventory, review_range, remove_inventory
 
 _ROOT = Path(__file__).resolve().parent
 SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
-RECORDING_JS, RECORDING_CSS = load_recording_bundle()
+RECORDING_JS, RECORDING_CSS = _recording_bundle.load_recording_bundle()
 _STUDIO_CSS = RECORDING_CSS + (
     (_ROOT / "studio.css").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "apps/web/app/quiz.css").read_text(encoding="utf-8")
