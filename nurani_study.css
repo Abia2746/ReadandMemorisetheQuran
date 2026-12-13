@@ -111,3 +111,15 @@
 .am-app .am-hifdh .am-button:disabled{opacity:.45}
 .am-app .am-hifdh-calendar-day:focus-visible{outline:2px solid #F5E0A0;outline-offset:2px}
 @media(max-width:580px){.am-app .am-hifdh-calendar-grid{gap:3px}.am-app .am-hifdh-calendar-day{min-height:42px;border-radius:9px}.am-app .am-hifdh-ratings{grid-template-columns:1fr}.am-app .am-hifdh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.am-app .am-section-picker{display:grid;gap:.7rem;padding:.65rem;border-radius:.85rem;background:#001f1b66}
+.am-app .am-section-picker[hidden]{display:none!important}
+.am-app .am-section-fields{display:grid;grid-template-columns:.65fr 1fr 1fr;gap:.5rem}
+.am-app .am-section-fields label{display:grid;gap:.3rem;min-width:0;font:600 .78rem/1.35 system-ui;color:#e3e9d8}
+.am-app .am-section-fields select{min-width:0;min-height:44px;padding:.32rem .45rem;border:1px solid #c5a97988;
+  border-radius:.5rem;color:#fff0ce;background:#12362f}
+.am-app .am-section-suggestions{display:flex;flex-wrap:wrap;gap:.35rem}
+.am-app .am-section-picker .am-button{min-height:44px;justify-self:start;margin:0}
+.am-app .am-section-picker [aria-pressed=true]{border-color:#ffe0a1;background:#624f2d;color:#fff0d0}
+.am-app .am-section-picker .am-note{margin:0}
+@media(max-width:540px){.am-app .am-section-fields{grid-template-columns:1fr 1fr}.am-app .am-section-fields label:first-child{grid-column:1/-1}}

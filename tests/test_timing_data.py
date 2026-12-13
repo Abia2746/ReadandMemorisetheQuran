@@ -1,8 +1,13 @@
 import unittest
-from timing_data import matched_word_segments
+from timing_data import matched_pause_signs, matched_word_segments
 
 
 class SourceMatchedTimingsTests(unittest.TestCase):
+    def test_pause_signs_remap_without_becoming_words(self):
+        self.assertEqual(matched_pause_signs("أَ ۚ بَۙ تَ", ["أَ", "بَ", "تَ"]),
+                         ["pause", "continue", ""])
+        self.assertEqual(matched_pause_signs("أَ ۚ بَ", ["بَ", "أَ"]), ["", ""])
+
     def test_yasser_aligned_2_60_uses_32_words(self):
         segments = matched_word_segments(
             2, 60, "Yasser_Ad-Dussary_128kbps", 32, start_index=11

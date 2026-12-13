@@ -49,6 +49,7 @@ _STUDIO_JS = RECORDING_JS + "\n" + (
     + "\n" + (_ROOT / "hifdh_planner_ui.js").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "studio_locales.js").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "apps/web/lib/meaningQuiz.mjs").read_text(encoding="utf-8")
+    + "\n" + (_ROOT / "reciter_practice.mjs").read_text(encoding="utf-8")
     + "\n" + (_ROOT / "studio.js").read_text(encoding="utf-8")
 )
 

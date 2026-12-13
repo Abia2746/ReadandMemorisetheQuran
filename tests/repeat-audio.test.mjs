@@ -11,7 +11,9 @@ import {fileURLToPath} from "node:url";
 let js=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),"../studio.js"),"utf8");
 const roomUiSource=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),"../prayer_room_ui.js"),"utf8");
 const hifdhUiSource=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),"../hifdh_planner_ui.js"),"utf8");
-const sdkImport=/sdkPromise=import\(\s*"https:\/\/esm\.sh\/@tilawa\/core@1\.0\.0-rc\.0\/web\?bundle&deps=onnxruntime-web@1\.30\.0"\s*\)\.then/;
+const practiceSource=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),"../reciter_practice.mjs"),"utf8")
+  .replaceAll("export function ","function ");
+const sdkImport=/sdkPromise=loadNuraniSpeechSdk\(\)\.then/;
 assert.match(js,sdkImport);
 js=js.replace(sdkImport,"sdkPromise=Promise.resolve(mockSdk).then");
 
@@ -22,6 +24,9 @@ class Node{
     this.ended=false;this.hidden=false;this.disabled=false;this.value="";
   }
   appendChild(n){this.children.push(n);return n}
+  append(...items){this.children.push(...items)}
+  prepend(n){this.children.unshift(n)}
+  removeChild(n){this.children=this.children.filter(child=>child!==n)}
   insertBefore(node,reference){
     const index=this.children.indexOf(reference);
     this.children.splice(index<0?this.children.length:index,0,node);
@@ -29,6 +34,7 @@ class Node{
   }
   replaceChildren(...n){this.children=n}
   setAttribute(k,v){this.attrs[k]=v}
+  getAttribute(k){return this.attrs[k]}
   addEventListener(){}
   pause(){this.paused=true}
   scrollIntoView(){}
@@ -51,7 +57,8 @@ class Node{
   }
 }
 const nodes=n=>[n,...n.children.flatMap(nodes)];
-const document={createElement:tag=>new Node(tag),createTextNode:text=>new Node("text",text)};
+const document={baseURI:"https://example.test/",createElement:tag=>new Node(tag),createTextNode:text=>new Node("text",text),
+  addEventListener(){},removeEventListener(){}};
 class FakeAudioContext{
   async decodeAudioData(){
     return {duration:3,sampleRate:10000,numberOfChannels:1,
@@ -94,7 +101,8 @@ const mockSdk={
     };
   }
 };
-const combined=roomUiSource+"\n"+hifdhUiSource+"\n"+
+const combined=roomUiSource+"\nfunction mountSanctuary(){return {show(){},hide(){},dispose(){}}}\n"+
+  hifdhUiSource+"\n"+practiceSource+"\n"+
   js.replace(/^export default function\(component\)/,"function Studio(component)")+
   "\nreturn Studio;";
 const factory=new Function("mockSdk","document","window","navigator","sessionStorage",
@@ -126,6 +134,7 @@ const dispose=create({data,parentElement:root,setTriggerValue(){}});
 for(let i=0;i<20;i++)await Promise.resolve();
 const prep=nodes(root).find(n=>n.tag==="button"&&n.textContent.includes("Analyse repeats"));
 assert.ok(prep,"repeat analysis button is available");
+nodes(root).find(n=>n.tag==="button"&&n.textContent.includes("Enable repeat analysis")).onclick();
 await prep.onclick();
 assert.equal(loads,1,"on-device model initialised once");
 assert.ok(pushCount>=sequence.length,"prerecorded PCM fed to SDK");

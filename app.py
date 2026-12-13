@@ -16,7 +16,7 @@ import wave
 
 import requests
 import streamlit as st
-from timing_data import matched_word_segments
+import timing_data
 from audio_embed import inline_passage_clips
 from language_support import available_translations, translated_verses, UI_STRINGS
 from interface_locales import ui_text
@@ -24,6 +24,10 @@ from dynamic_localization import get_ui_translations
 from tajweed_review import rubric_for_prompt, normalize_review
 import importlib
 import prayer_room
+
+if getattr(timing_data, "SOURCE_MTIME", None) != pathlib.Path(timing_data.__file__).stat().st_mtime_ns:
+    importlib.reload(timing_data)
+from timing_data import matched_pause_signs, matched_word_segments
 
 if getattr(prayer_room, "SOURCE_MTIME", None) != pathlib.Path(prayer_room.__file__).stat().st_mtime_ns:
     importlib.reload(prayer_room)
@@ -55,7 +59,7 @@ def _load_studio(source_mtime):
 
 
 _studio_root = pathlib.Path(__file__).resolve().parent
-_studio_dependencies = ("hifdh_planner.py", "studio_ui.py", "studio.js", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
+_studio_dependencies = ("hifdh_planner.py", "studio_ui.py", "studio.js", "reciter_practice.mjs", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
 _studio_revision = tuple((_studio_root / name).stat().st_mtime_ns for name in _studio_dependencies)
 render_studio = _load_studio(_studio_revision)
 
@@ -256,8 +260,10 @@ def fetch_passage(surah, start_ayah, end_ayah, reciter_folder, language="en", tr
                 displayed_words=[w["ar"] for w in verse_words],
             )
         )
-        for word in verse_words:
+        pauses = matched_pause_signs(verse_text, [word["ar"] for word in verse_words])
+        for word, pause_after in zip(verse_words, pauses):
             item = dict(word)
+            item["pause_after"] = pause_after
             if language == "en" and not item.get("english"):
                 item["english"] = item.get("en", "")
             item["letters"] = [

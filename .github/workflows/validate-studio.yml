@@ -30,7 +30,9 @@ jobs:
           node tests/recording-lab.test.mjs
           node tests/continuous-recording.test.mjs
       - name: Verify repeat-aware reciter audio and model reuse
-        run: node tests/repeat-audio.test.mjs
+        run: |
+          node tests/repeat-audio.test.mjs
+          node --test tests/reciter-practice.test.mjs
       - name: Validate 3D Prayer Room and Hifdh UI source
         run: |
           node --check prayer_room_scene.js

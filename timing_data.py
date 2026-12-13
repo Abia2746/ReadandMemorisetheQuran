@@ -14,10 +14,33 @@ import re
 import unicodedata
 
 _ROOT = Path(__file__).resolve().parent
+SOURCE_MTIME = Path(__file__).stat().st_mtime_ns
 _RECITER_TIMINGS = {
     "Yasser_Ad-Dussary_128kbps": "yasser",
     "Alafasy_64kbps": "alafasy64",
 }
+
+
+def _lexical(text):
+    return "".join(c for c in unicodedata.normalize("NFKC", text)
+                   if unicodedata.category(c).startswith("L") and c != "\u0640")
+
+
+def matched_pause_signs(verse_text, displayed_words):
+    """Attach written pause signs only when the displayed word sequence agrees."""
+    lexical_words = []
+    signs = []
+    for token in verse_text.split():
+        word = _lexical(token)
+        if word:
+            lexical_words.append(word)
+            signs.append("")
+        if signs:
+            if "ۙ" in token:
+                signs[-1] = "continue"
+            elif signs[-1] != "continue" and any(sign in token for sign in "ۖۗۘۚ"):
+                signs[-1] = "pause"
+    return signs if lexical_words == [_lexical(word) for word in displayed_words] else [""] * len(displayed_words)
 
 
 @lru_cache(maxsize=8)
@@ -66,14 +89,11 @@ def matched_word_segments(
     # Standalone waqf signs are not spoken words and Quran.com's word
     # list excludes them. Only remap if the complete lexical sequence agrees.
     if len(rows) != expected_word_count:
-        def lexical(text):
-            return "".join(c for c in unicodedata.normalize("NFKC", text)
-                           if unicodedata.category(c).startswith("L") and c != "\u0640")
         tokens = verse_text.split()
-        positions = [i for i, token in enumerate(tokens) if lexical(token)]
+        positions = [i for i, token in enumerate(tokens) if _lexical(token)]
         if (len(tokens) != len(rows) or len(positions) != expected_word_count
                 or not displayed_words or len(displayed_words) != expected_word_count
-                or [lexical(tokens[i]) for i in positions] != [lexical(w) for w in displayed_words]):
+                or [_lexical(tokens[i]) for i in positions] != [_lexical(w) for w in displayed_words]):
             return []
         rows = [rows[i] for i in positions]
     result = []
