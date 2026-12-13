@@ -20,7 +20,7 @@ js=js.replace(sdkImport,"sdkPromise=Promise.resolve(mockSdk).then");
 class Node{
   constructor(tag,text=""){
     this.tag=tag;this.textContent=text;this.className="";this.children=[];
-    this.style={};this.attrs={};this.dataset={};this.paused=true;
+    this.style={setProperty(name,value){this[name]=value}};this.attrs={};this.dataset={};this.paused=true;
     this.ended=false;this.hidden=false;this.disabled=false;this.value="";
   }
   appendChild(n){this.children.push(n);return n}
@@ -141,6 +141,11 @@ assert.ok(pushCount>=sequence.length,"prerecorded PCM fed to SDK");
 const repeats=nodes(root).filter(n=>n.className==="am-note"&&n.textContent.includes("backwards"));
 assert.ok(repeats.length>0,"model noticed a backwards phrase movement");
 const audio=nodes(root).find(n=>n.tag==="audio");
+nodes(root).find(n=>n.tag==="button"&&n.textContent==="Gentle").onclick();
+assert.equal(audio.playbackRate,.9,"gentle playback preserves a near-normal pace");
+audio.playbackRate=1;
+audio.onloadedmetadata();
+assert.equal(audio.playbackRate,.9,"the chosen rate is restored when a new source loads");
 audio.duration=3;
 audio.currentTime=1.19; // word 1 was repeated at 1.1 seconds
 audio.paused=false;

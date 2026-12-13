@@ -59,7 +59,7 @@ def _load_studio(source_mtime):
 
 
 _studio_root = pathlib.Path(__file__).resolve().parent
-_studio_dependencies = ("hifdh_planner.py", "studio_ui.py", "studio.js", "reciter_practice.mjs", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
+_studio_dependencies = ("hifdh_planner.py", "studio_ui.py", "studio.js", "reciter_practice.mjs", "reciter_pronunciation.mjs", "recording_lab.js", "recording_bundle.py", "recitation.css", "studio.css", "nurani_study.css", "hifdh_planner_ui.js", "hifdh_planner.css", "apps/web/lib/meaningQuiz.mjs", "sanctuary.js", "sanctuary.css", "prayer_room_lounge_scene.js", "prayer_room_ui.js", "prayer_room.css")
 _studio_revision = tuple((_studio_root / name).stat().st_mtime_ns for name in _studio_dependencies)
 render_studio = _load_studio(_studio_revision)
 
@@ -201,6 +201,7 @@ def fetch_verse_material(surah, ayah, language="en", translation_id=None):
         if len(english_words) == len(output) and all(a["ar"] == b["ar"] for a, b in zip(output, english_words)):
             for translated, english in zip(output, english_words):
                 translated["english"] = english["en"]
+                translated["tr"] = english["tr"] or translated["tr"]
                 if not translated["en"]:
                     translated["en"] = english["en"]
     translation=next((row.get("text") for row in verse.get("translations",[])

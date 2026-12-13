@@ -543,11 +543,18 @@ export function mountRecitation(root,data){
   const englishToggle=add("button","English hints",controls);
   
   englishToggle.className="recite-hint-toggle";
-  let showEnglish=true,blindHints=false,showTransliteration=false;
-  const transliterationToggle=add("button","Transliteration · Off",controls);
+  let showEnglish=true,blindHints=false,showTransliteration=Boolean(data.showTransliteration);
+  const transliterationToggle=add("button","Transliteration",controls);
   transliterationToggle.className="recite-hint-toggle";
-  transliterationToggle.setAttribute("aria-pressed","false");
-  transliterationToggle.onclick=()=>{showTransliteration=!showTransliteration;transliterationToggle.textContent="Transliteration · "+(showTransliteration?"On":"Off");transliterationToggle.setAttribute("aria-pressed",String(showTransliteration));updateMemory();};
+  function setTransliteration(enabled){
+    if(showTransliteration===enabled)return;
+    showTransliteration=enabled;
+    updateMemory();
+  }
+  transliterationToggle.onclick=()=>{
+    setTransliteration(!showTransliteration);
+    data.onTransliterationChange?.(showTransliteration);
+  };
   englishToggle.onclick=()=>{
     if(blind.checked)blindHints=!blindHints;else showEnglish=!showEnglish;
     updateMemory();
@@ -773,6 +780,7 @@ export function mountRecitation(root,data){
   function updateMemory(){
     englishToggle.textContent=blind.checked?"English hints":"English word meanings";
     englishToggle.setAttribute("aria-pressed",String(blind.checked?blindHints:showEnglish));
+    transliterationToggle.setAttribute("aria-pressed",String(showTransliteration));
     filters.hidden=blind.checked || !reference;
     canvas.classList.toggle("memory",blind.checked);
     for(const [key,node] of wordNodes)updateMemoryWord(key,node);
@@ -826,7 +834,8 @@ export function mountRecitation(root,data){
         const clue=add("bdi",(row.s===2&&row.a===1&&i===0)?"Alif · Lam · Mim":(english[i]||""),node);clue.className="recite-clue";clue.dir="ltr";clue.lang="en";
         const blank=add("span","",node);blank.className="recite-blank";blank.setAttribute("aria-hidden","true");
         const item=preview?.length===row.w.length?preview[i]:null;
-        const tr=item&&comparableQuranWord(item.ar)===comparableQuranWord(word)?String(item.tr||"").replace(/<[^>]*>/g,""):"";
+        const published=item&&comparableQuranWord(item.ar)===comparableQuranWord(word)?item.tr:"";
+        const tr=reciterPronunciation(row,i,published);
         const translit=add("bdi",tr,node);translit.className="recite-translit";translit.dir="ltr";translit.hidden=true;
         node.setAttribute("role","button");node.tabIndex=0;node.setAttribute("aria-label","Word "+(i+1)+" of ayah "+row.a+" · reveal or review");
         node.onclick=()=>revealGap(key,node);
@@ -929,7 +938,7 @@ export function mountRecitation(root,data){
     }
   }
   drawPassage();restoreCompletedScore();
-  const loadReference=()=>awaitRecorderStep(verifiedReference(abort.signal),60000,abort.signal,modelHelp).then(value=>{
+  const loadReference=()=>awaitRecorderStep(data.getReference?.()??verifiedReference(abort.signal),60000,abort.signal,modelHelp).then(value=>{
     if(!dead){reference=value;drawPassage();restoreCompletedScore();refresh()}return value;
   });
   const ruleNotice=add("p","Loading rule labels…",footer);ruleNotice.className="recite-status";
@@ -1288,7 +1297,7 @@ export function mountRecitation(root,data){
   };
   const hidden=()=>{if(document.hidden && mic){interrupted=true;void finish()}};
   document.addEventListener("visibilitychange",hidden);
-  return ()=>{
+  const dispose=()=>{
     document.removeEventListener("visibilitychange",hidden);
     if(exportUrl)URL.revokeObjectURL(exportUrl);
     dead=true;void leaveView();abort.abort();clearInterval(healthTimer);cancelAnimationFrame(followFrame);clearRecording();
@@ -1296,4 +1305,6 @@ export function mountRecitation(root,data){
     if(mic)void finish();
     else if(!opening && !closing){session?.dispose();void engine?.dispose()}
   };
+  dispose.setTransliteration=setTransliteration;
+  return dispose;
 }

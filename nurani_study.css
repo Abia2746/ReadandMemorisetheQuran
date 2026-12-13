@@ -44,8 +44,26 @@
 .am-app .recite-reader.nurani-live .recite-word.current{outline:2px solid #F5E0A0!important;box-shadow:0 0 18px #e8c97aaa,inset 0 0 12px #a5ffe344!important}
 
 /* Reciter loop controls — the same glass-and-metal finish across all study tabs. */
-.am-app .am-player-actions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px;margin-bottom:8px}
+.am-app .am-player-actions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.2fr) repeat(2,minmax(0,1fr));gap:10px;margin-bottom:8px}
 .am-app .am-player-actions>.am-button{min-height:48px;width:100%;margin:0;border-radius:999px;font-weight:700}
+.am-app .am-speed-toggle[aria-expanded="true"]{border-color:var(--gold2);color:var(--gold2)}
+.am-app .am-speed-drawer{display:grid;gap:2px;padding:12px 16px;margin:8px 0 12px;border:1px solid #D4AF6A70;border-radius:20px;background:radial-gradient(ellipse at 50% -100%,#BFE9C96B,transparent 78%),#092c28;box-shadow:inset 0 1px 1px #F5EAD026}
+.am-app :is(.am-speed-drawer,.am-pronunciation-guide,.am-word-pronunciation)[hidden]{display:none!important}
+.am-app .am-speed-label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 12px;font:600 13px/1.45 system-ui;color:var(--white)}
+.am-app .am-speed-value{color:var(--gold2);font:600 23px/1.2 Georgia,serif;font-variant-numeric:tabular-nums}
+.am-app .am-speed-input{grid-column:1/-1;width:100%;height:44px;margin:0;appearance:none;background:transparent;cursor:pointer;accent-color:var(--gold2)}
+.am-app .am-speed-input::-webkit-slider-runnable-track{height:6px;border-radius:12px;background:linear-gradient(to right,#ecd491 var(--speed-fill),#457368 var(--speed-fill))}
+.am-app .am-speed-input::-moz-range-track{height:6px;border-radius:12px;background:linear-gradient(to right,#ecd491 var(--speed-fill),#457368 var(--speed-fill))}
+.am-app .am-speed-input::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;border:1px solid #fff3c2;background:radial-gradient(circle at 34% 28%,#fff3d7,#cba24d);box-shadow:0 0 0 4px #e8c97a30,0 2px 7px #031b19}
+.am-app .am-speed-input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;border:1px solid #fff3c2;background:radial-gradient(circle at 34% 28%,#fff3d7,#cba24d);box-shadow:0 0 0 4px #e8c97a30,0 2px 7px #031b19}
+.am-app .am-speed-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.am-app .am-speed-presets .am-button{margin:0;padding:5px 3px;min-height:44px;border-radius:12px;font:600 12px/1.35 system-ui}
+.am-app .am-speed-presets .am-button[aria-pressed="true"]{border-color:var(--gold2);color:var(--gold2);background:#d4af6a26}
+.am-app .am-speed-presets small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.am-app .am-speed-input:focus-visible,.am-app .am-speed-presets button:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}
+.am-app .am-pronunciation-guide{margin:4px 0 8px;color:var(--muted);font:12px/1.55 system-ui}
+.am-app :is(.am-word-pronunciation,.recite-translit){display:block;margin:2px 0;color:#a8dfcc;font:600 13px/1.45 system-ui;letter-spacing:.02em;text-align:center}
+.am-app .am-word.am-active .am-word-pronunciation,.am-app .recite-word:is(.recite-audio-current,.current) .recite-translit{color:#fff2bf;text-shadow:0 0 8px #e8c97a99}
 .am-app .am-repeat-toggle{letter-spacing:.015em}
 .am-app .am-repeat-drawer{position:relative;display:grid;gap:12px;padding:14px;margin:6px 0 12px;border:1px solid #D4AF6A88;border-radius:22px;background:radial-gradient(ellipse at 12% 0%,#C4F2D944,transparent 58%),linear-gradient(145deg,#174C40B8,#06231FD9);box-shadow:inset 0 1px 3px #F5EAD077,inset 0 -3px 12px #9DDCC333,0 8px 25px #001A1855;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
 .am-app .am-repeat-drawer[hidden]{display:none!important}
@@ -65,7 +83,7 @@
 .am-app .am-repeat-drawer button:disabled,.am-app .am-repeat-number:disabled{opacity:.42;cursor:default}
 .am-app .am-repeat-drawer button:not(:disabled):active,.am-app .am-repeat-toggle:not(:disabled):active{transform:scale(.97)}
 .am-app .am-repeat-drawer :is(button,input):focus-visible,.am-app .am-repeat-toggle:focus-visible{outline:2px solid #F5E0A0;outline-offset:3px}
-@media(max-width:540px){.am-app .am-repeat-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.am-app .am-repeat-drawer{padding:10px}.am-app .am-player-actions{gap:6px}.am-app .am-player-actions>.am-button{font-size:12px;padding:8px}}
+@media(max-width:580px){.am-app .am-repeat-modes,.am-app .am-player-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.am-app .am-repeat-drawer{padding:10px}.am-app .am-player-actions{gap:6px}.am-app .am-player-actions>.am-button{font-size:12px;padding:8px}}
 
 .am-app.am-sanctuary-mode .am-stage{max-width:none;padding:0 4px 16px}.am-app.am-sanctuary-mode .am-lounge-entry{width:100%;min-width:0}.am-app .am-room-result{margin:8px 14px;padding:10px 16px;border:1px solid #D4AF6A88;border-radius:16px;background:linear-gradient(145deg,#FFFFFF18,#0B3A3380);color:#F5E0A0;text-align:center;font:600 13px/1.4 system-ui}
 

@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {nextReciterPass,suggestReciterSections,timedReciterWord,reciterClip} from "../reciter_practice.mjs";
+import {reciterPronunciation} from "../reciter_pronunciation.mjs";
+
+test("transliteration keeps connected Hafs sounds and uses the published spelling when needed",()=>{
+  const verse={p:"مُۥۥسَاالِقَومِهِۦۦمِررِزقِللَااهِ",o:[0,8,19,22,27]};
+  assert.deepEqual(verse.o.map((_,i)=>reciterPronunciation(verse,i)),
+    ["moosaa","liqawmihee","mir","rizqi","llaahi"]);
+  assert.equal(reciterPronunciation({p:"ءَرحَٰيم",o:[0]},0,"<b>ar-raḥīm</b>"),"ar-raḥeem");
+  assert.equal(reciterPronunciation(null,0,"mūsā"),"moosaa");
+});
 
 test("33 finite plays finish exactly and continuous mode can cross the range indefinitely",()=>{
   let run={index:0,pass:1};

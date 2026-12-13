@@ -197,6 +197,9 @@ export default function(component) {
   audioPanel.appendChild(CE("small","", "LISTEN TO THE RECITER · "+String(D.reciter||"")));
   const audio=CE("audio");
   audio.controls=true;audio.preload="none";
+  audio.setAttribute("controlslist","noplaybackrate");
+  audio.preservesPitch=true;
+  if("webkitPreservesPitch" in audio)audio.webkitPreservesPitch=true;
   const playlist=Array.isArray(D.audio)?D.audio:[];
   const inlineAudio=Array.isArray(D.inlineAudio)?D.inlineAudio:[];
   let playingIndex=0;
@@ -221,6 +224,93 @@ export default function(component) {
   let sectionClip=null,selectedSection=null,sectionGeneration=0,reciterPlayAttempt=0,decodedTrack=null;
   let pickingWords=false,pickAnchor=null;
   const reciterAbort=new AbortController();
+  const speedKey="al-muallim-reciter-speed",pronunciationKey="al-muallim-transliteration";
+  let reciterRate=1,showTransliteration=false;
+  try{
+    const saved=Number(localStorage.getItem(speedKey));
+    if(saved>=.8&&saved<=1.15)reciterRate=Math.round(saved*20)/20;
+    showTransliteration=localStorage.getItem(pronunciationKey)==="on";
+  }catch{}
+  const speedDrawer=CE("div","am-speed-drawer");speedDrawer.hidden=true;
+  const speedToggle=btn("","am-button am-speed-toggle");
+  speedToggle.disabled=!playlist.length;
+  speedToggle.setAttribute("aria-expanded","false");
+  speedToggle.onclick=()=>{
+    speedDrawer.hidden=!speedDrawer.hidden;
+    speedToggle.setAttribute("aria-expanded",String(!speedDrawer.hidden));
+  };
+  const speedLabel=CE("label","am-speed-label");
+  const speedValue=CE("span","am-speed-value");
+  const speedInput=CE("input","am-speed-input");
+  speedInput.type="range";speedInput.min="0.8";speedInput.max="1.15";speedInput.step="0.05";
+  speedInput.setAttribute("aria-label","Playback speed");
+  append(speedLabel,CE("span","","Playback speed"),speedValue,speedInput);
+  const speedPresets=CE("div","am-speed-presets");
+  const presetButtons=[[.8,"Slow"],[.9,"Gentle"],[1,"Original"],[1.15,"Brisk"]].map(([rate,label])=>{
+    const button=btn(label,"am-button");
+    append(button,CE("small","",rate.toFixed(2)+"×"));
+    button.onclick=()=>setReciterRate(rate);
+    speedPresets.appendChild(button);
+    return [rate,button];
+  });
+  append(speedDrawer,speedLabel,speedPresets);
+  function syncReciterRate(){
+    audio.defaultPlaybackRate=reciterRate;
+    audio.playbackRate=reciterRate;
+  }
+  function paintReciterRate(){
+    const value=reciterRate.toFixed(2)+"×";
+    speedToggle.textContent="Speed · "+value;
+    speedValue.textContent=value;
+    speedInput.value=String(reciterRate);
+    speedInput.setAttribute("aria-valuetext",reciterRate.toFixed(2)+" times original speed");
+    speedInput.style.setProperty("--speed-fill",((reciterRate-.8)/.35*100)+"%");
+    for(const [rate,button] of presetButtons)button.setAttribute("aria-pressed",String(rate===reciterRate));
+  }
+  function setReciterRate(rate){
+    reciterRate=rate;
+    syncReciterRate();paintReciterRate();
+    try{localStorage.setItem(speedKey,String(rate))}catch{}
+  }
+  speedInput.oninput=()=>setReciterRate(speedInput.valueAsNumber);
+  syncReciterRate();paintReciterRate();
+
+  let referenceTask;
+  const passagePronunciations=[];
+  function getPassageReference(){
+    referenceTask??=verifiedReference(reciterAbort.signal).then(reference=>{
+      if(reciterAbort.signal.aborted)return reference;
+      for(const verse of reference.ayahs){
+        if(verse.s!==Number(meta.s)||verse.a<Number(meta.a)||verse.a>Number(meta.end))continue;
+        const row=wordsByAyah.get(verse.a);
+        if(row?.length!==verse.w.length)continue;
+        row.forEach((word,i)=>{
+          if(comparableQuranWord(word.ar)===comparableQuranWord(verse.w[i]))
+            passagePronunciations[word.index]=reciterPronunciation(verse,i,word.tr||word.transliteration);
+        });
+      }
+      if(showTransliteration)updateStudioPronunciation();
+      return reference;
+    }).catch(error=>{referenceTask=null;throw error});
+    return referenceTask;
+  }
+  const pronunciationToggle=btn("Transliteration","am-button am-pronunciation-toggle");
+  const pronunciationGuide=CE("p","am-pronunciation-guide","aa as in ‘father’ · ee as in ‘see’ · oo as in ‘moon’. Follow the reciter for sounds like ḥ and ʿ and for how long to hold them.");
+  function paintPronunciationToggle(){
+    pronunciationToggle.setAttribute("aria-pressed",String(showTransliteration));
+    pronunciationToggle.classList.toggle("am-on",showTransliteration);
+    pronunciationGuide.hidden=!showTransliteration;
+  }
+  function setShowTransliteration(enabled){
+    showTransliteration=enabled;
+    try{localStorage.setItem(pronunciationKey,enabled?"on":"off")}catch{}
+    paintPronunciationToggle();
+    updateStudioPronunciation();
+    disposeRecitation?.setTransliteration(enabled);
+    if(enabled&&!referenceTask)void getPassageReference().catch(()=>{});
+  }
+  pronunciationToggle.onclick=()=>setShowTransliteration(!showTransliteration);
+  paintPronunciationToggle();
   const repeatDrawer=CE("div","am-repeat-drawer");repeatDrawer.hidden=true;
   const repeatToggle=btn("↻ Repeat verses","am-button am-repeat-toggle");
   repeatToggle.setAttribute("aria-expanded","false");
@@ -263,8 +353,8 @@ export default function(component) {
   append(repeatSettings,dec,repeatNumberLabel,inc,forever);
   append(repeatFooter,resetRepeat,repeatStop);
   append(repeatDrawer,repeatTitle,repeatModes,repeatDescription,sectionPicker,repeatSettings,repeatProgress,repeatFooter);
-  const repeatHeader=CE("div","am-player-actions");append(repeatHeader,playNow,repeatToggle);
-  append(sharedAudio,repeatHeader,repeatDrawer,audioPanel);
+  const repeatHeader=CE("div","am-player-actions");append(repeatHeader,playNow,repeatToggle,speedToggle,pronunciationToggle);
+  append(sharedAudio,repeatHeader,repeatDrawer,speedDrawer,pronunciationGuide,audioPanel);
   const repeatLimit=()=>reciterUnlimited&&reciterRepeatMode!=="off"?Infinity:reciterRepeatTotal;
   let reciterEndArmed=false;
   function syncNativeRepeat(){
@@ -323,6 +413,7 @@ export default function(component) {
     playingIndex=next;
     if(same){try{audio.currentTime=0}catch(_){}}
     else audio.src=desired;
+    syncReciterRate();
     analyseRepeatBtn.textContent=smartAudioTracks.has(playingIndex)?"✓ Audio analysis ready":"✧ Analyse repeats";
     paintRepeat();
     if(play)playReciterSafely();else audio.pause();
@@ -839,6 +930,7 @@ export default function(component) {
         el.setAttribute("aria-label","English clue "+(i+1)+". Tap for pronunciation hints.");
       } else {
         el.appendChild(CE("span","nurani-read-script",w.ar||""));
+        appendWordPronunciation(el,i);
         const gloss=CE("bdi","nurani-read-gloss",w.english||w.en||"Meaning unavailable");gloss.dir="ltr";el.appendChild(gloss);
         el.setAttribute("aria-label","Study Arabic word "+(w.tr||String(i+1)));
       }
@@ -853,6 +945,7 @@ export default function(component) {
       if(selectedPracticeWord===i)el.classList.add("am-practice-selected");
       if(cover && confirmedIndices.has(i)){
         el.appendChild(CE("span","am-revealed-ar",w.ar||""));
+        appendWordPronunciation(el,i);
       }
       textArea.appendChild(el);
       wordNodes.push(el);
@@ -868,6 +961,23 @@ export default function(component) {
     toggleColour.hidden=cover;
     detail.hidden=true;
     basmalah.hidden=cover||Number(meta.a)!==1||Number(meta.s)===9;
+  }
+  function appendWordPronunciation(word,index){
+    const phonetic=CE("bdi","am-word-pronunciation");phonetic.dir="ltr";phonetic.lang="en";
+    word.appendChild(phonetic);paintWordPronunciation(phonetic,index);
+  }
+  function paintWordPronunciation(node,index){
+    if(showTransliteration){
+      const word=words[index];
+      node.textContent=passagePronunciations[index]||reciterPronunciation(null,index,word.tr||word.transliteration);
+    }
+    node.hidden=!showTransliteration||!node.textContent;
+  }
+  function updateStudioPronunciation(){
+    wordNodes.forEach((word,index)=>{
+      const phonetic=word.querySelector(".am-word-pronunciation");
+      if(phonetic)paintWordPronunciation(phonetic,index);
+    });
   }
   function showIndividualHint(index){
     const el=wordNodes[index],w=words[index];if(!el||!w)return;
@@ -898,6 +1008,7 @@ export default function(component) {
       audio.pause();
       disposeRecitation=mountRecitation(recitation,{surah:meta.s,first:meta.a,end:meta.end,profile:D.recordingProfile,
         countsCsv:D.countsCsv,blind:tab==="cover"&&D.mode==="blind",preview:words.map(w=>({ar:w.ar,ayah:w.ayah,english:w.english||w.en,tr:w.tr||w.transliteration||""})),onBack:()=>selectTab("listen"),
+        showTransliteration,onTransliterationChange:setShowTransliteration,getReference:getPassageReference,
         passageName:D.surahEnglish,passageArabic:D.surahArabic,teacherName:D.teacherName,teacherId:D.teacherId,avatar:D.avatar,completedRecording:D.completedRecording, onRecordingComplete:result=>component.setTriggerValue("room_action",{...result,action:"live_recording",tab}),onRecordingStart:()=>{audio.pause();stage.querySelectorAll(".recite-audio-current").forEach(el=>el.classList.remove("recite-audio-current"));}});
       mountedReaderTab=tab;
       const toolbar=recitation.querySelector(".recite-toolbar");if(toolbar)toolbar.after(sharedAudio);
@@ -1338,7 +1449,7 @@ export default function(component) {
     }
   }
   const repaintPlayback=()=>{lastPlaybackUiKey="";showPlaybackPosition();};
-  audio.onloadedmetadata=repaintPlayback;
+  audio.onloadedmetadata=()=>{syncReciterRate();repaintPlayback()};
   audio.onseeked=repaintPlayback;
   audio.ontimeupdate=()=>{
     // Arm completion only after a real playback has advanced, not a stale
@@ -2152,6 +2263,7 @@ export default function(component) {
     }finally{starting=false}
   };
   selectTab(currentTab);
+  if(showTransliteration&&!referenceTask)void getPassageReference().catch(()=>{});
   let pendingCloudRequest=null;
   try{pendingCloudRequest=sessionStorage.getItem("amuallim:pendingCloudRequest")}catch(_){}
   if(cloudSession?.token && !tokenConsumed() &&
