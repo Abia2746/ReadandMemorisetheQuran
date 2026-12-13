@@ -45,6 +45,28 @@ export function suggestReciterSections(words,segments){
   return sections;
 }
 
+/** Queue a few stages per section regardless of the number of plays. */
+export function linkedReciterStages(sections,plays){
+  if(sections.length<2)return [{kind:"whole",plays}];
+  const stages=[];
+  for(const [section,{first,last}] of sections.entries()){
+    const previous=sections[section-1];
+    const start=previous?.last??first;
+    const interval=previous&&plays>=9?Math.ceil(plays/3):plays;
+    for(let offset=0;offset<plays;offset+=interval){
+      stages.push({kind:"section",section,first:start,last,offset,plays:Math.min(interval,plays-offset)});
+      if(offset+interval<plays){
+        stages.push({kind:"bridge",section,first:Math.max(previous.first,start-1),last,plays:1});
+      }
+    }
+    if(previous&&section<sections.length-1){
+      stages.push({kind:"join",section,first:0,last,plays:1});
+    }
+  }
+  stages.push({kind:"whole",plays:1});
+  return stages;
+}
+
 export function timedReciterWord(segments,ms){
   let lo=0,hi=segments.length;
   while(lo<hi){

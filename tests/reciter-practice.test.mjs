@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {nextReciterPass,suggestReciterSections,timedReciterWord,reciterClip} from "../reciter_practice.mjs";
+import {nextReciterPass,suggestReciterSections,timedReciterWord,reciterClip,linkedReciterStages} from "../reciter_practice.mjs";
 import {reciterPronunciation} from "../reciter_pronunciation.mjs";
 
 test("transliteration keeps connected Hafs sounds and uses the published spelling when needed",()=>{
@@ -25,6 +25,29 @@ test("33 finite plays finish exactly and continuous mode can cross the range ind
       assert.deepEqual(run,{done:false,index:mode==="range"?play%3:0,pass:1});
     }
   }
+});
+
+test("linked practice overlaps each join, keeps all 33 plays per section and finishes with the ayah",()=>{
+  const sections=[{first:0,last:4},{first:5,last:7},{first:8,last:11}];
+  const stages=linkedReciterStages(sections,33);
+  const parts=stages.filter(stage=>stage.kind==="section");
+  assert.deepEqual(parts.filter(stage=>stage.offset===0).map(({first,last})=>[first+1,last+1]),[[1,5],[5,8],[8,12]]);
+  assert.deepEqual(sections.map((_,i)=>parts.filter(stage=>stage.section===i).reduce((n,stage)=>n+stage.plays,0)),[33,33,33]);
+  assert.deepEqual(stages.slice(1,7).map(({kind,plays})=>[kind,plays]),[
+    ["section",11],["bridge",1],["section",11],["bridge",1],["section",11],["join",1],
+  ]);
+  assert.deepEqual(stages[6],{kind:"join",section:1,first:0,last:7,plays:1});
+  assert.deepEqual(stages.at(-1),{kind:"whole",plays:1});
+});
+
+test("short batches join once and short or untimed ayahs play straight through",()=>{
+  const sections=[{first:0,last:3},{first:4,last:7},{first:8,last:11}];
+  assert.deepEqual(linkedReciterStages(sections,3).map(({kind,plays})=>[kind,plays]),[
+    ["section",3],["section",3],["join",1],["section",3],["whole",1],
+  ]);
+  assert.deepEqual(linkedReciterStages(sections.slice(0,1),33),[{kind:"whole",plays:33}]);
+  assert.deepEqual(linkedReciterStages([],2),[{kind:"whole",plays:2}]);
+  assert.equal(linkedReciterStages(sections,Number.MAX_SAFE_INTEGER).length,13);
 });
 
 test("the active word follows the audio clock after rewinding and during pauses",()=>{

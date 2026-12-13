@@ -221,7 +221,8 @@ export default function(component) {
   audioPanel.appendChild(repeatControls);
   audioPanel.appendChild(repeatHelp);
   let reciterRepeatMode="off",reciterPass=1,reciterRepeatTotal=3,reciterUnlimited=false,reciterDisposed=false;
-  let sectionClip=null,selectedSection=null,sectionGeneration=0,reciterPlayAttempt=0,decodedTrack=null;
+  let sectionClip=null,sectionGeneration=0,reciterPlayAttempt=0,decodedTrack=null;
+  let linkedPractice=null;
   let pickingWords=false,pickAnchor=null;
   const reciterAbort=new AbortController();
   const speedKey="al-muallim-reciter-speed",pronunciationKey="al-muallim-transliteration";
@@ -340,10 +341,17 @@ export default function(component) {
     if(pickingWords)sectionMessage.textContent="Tap the first word, then the last word in the same ayah.";
   };
   append(sectionPicker,sectionFields,suggestionList,pickWords,sectionMessage);
+  const linkedPicker=CE("div","am-section-picker am-linked-picker");linkedPicker.hidden=true;
+  const linkedAyah=CE("select");linkedAyah.setAttribute("aria-label","Ayah to link");
+  const linkedAyahLabel=CE("label","","Ayah to link");linkedAyahLabel.appendChild(linkedAyah);
+  const linkedSections=CE("ol","am-linked-sections");linkedSections.setAttribute("aria-label","Sections in order");
+  const linkedMessage=CE("p","am-note");linkedMessage.setAttribute("role","status");
+  append(linkedPicker,linkedAyahLabel,linkedSections,linkedMessage);
   const repeatSettings=CE("div","am-repeat-settings");
-  const repeatNumberLabel=CE("label","am-repeat-count-label","Total plays");
+  const repeatNumberLabel=CE("label","am-repeat-count-label");
+  const repeatCountText=CE("span","","Total plays");
   const repeatNumber=CE("input","am-repeat-number");repeatNumber.type="number";repeatNumber.min="1";repeatNumber.step="1";repeatNumber.value="3";repeatNumber.inputMode="numeric";repeatNumber.setAttribute("aria-label","Total plays");
-  repeatNumberLabel.appendChild(repeatNumber);
+  append(repeatNumberLabel,repeatCountText,repeatNumber);
   const dec=btn("−","am-button am-repeat-step"),inc=btn("+","am-button am-repeat-step");dec.setAttribute("aria-label","Decrease total plays");inc.setAttribute("aria-label","Increase total plays");
   const forever=btn("∞ Continuous","am-button am-repeat-infinite");forever.setAttribute("aria-pressed","false");
   const repeatProgress=CE("div","am-repeat-progress");repeatProgress.setAttribute("role","status");repeatProgress.setAttribute("aria-live","polite");
@@ -352,7 +360,7 @@ export default function(component) {
   const repeatFooter=CE("div","am-repeat-footer");
   append(repeatSettings,dec,repeatNumberLabel,inc,forever);
   append(repeatFooter,resetRepeat,repeatStop);
-  append(repeatDrawer,repeatTitle,repeatModes,repeatDescription,sectionPicker,repeatSettings,repeatProgress,repeatFooter);
+  append(repeatDrawer,repeatTitle,repeatModes,repeatDescription,sectionPicker,linkedPicker,repeatSettings,repeatProgress,repeatFooter);
   const repeatHeader=CE("div","am-player-actions");append(repeatHeader,playNow,repeatToggle,speedToggle,pronunciationToggle);
   append(sharedAudio,repeatHeader,repeatDrawer,speedDrawer,pronunciationGuide,audioPanel);
   const repeatLimit=()=>reciterUnlimited&&reciterRepeatMode!=="off"?Infinity:reciterRepeatTotal;
@@ -362,31 +370,40 @@ export default function(component) {
     audio.loop=reciterUnlimited&&(reciterRepeatMode==="current"||reciterRepeatMode==="each"||
       (reciterRepeatMode==="section"&&Boolean(sectionClip))||(reciterRepeatMode==="range"&&playlist.length===1));
   }
-  const playLabel=()=>reciterRepeatMode==="section"?"▶ Play section":"▶ Play reciter";
+  const activeClip=()=>reciterRepeatMode==="linked"?linkedPractice?.clip:sectionClip;
+  const playLabel=()=>reciterRepeatMode==="linked"?(linkedPractice?.done?"↻ Repeat whole ayah × "+reciterRepeatTotal:"▶ Play linked practice"):
+    reciterRepeatMode==="section"?"▶ Play section":"▶ Play reciter";
+  const modeLabel={current:"Ayah",each:"Each ayah",section:"Section",linked:"Linked",range:"Range"};
   function paintRepeat(){
     for(const [mode,b] of Object.entries(repeatChoices)){b.classList.toggle("am-on",mode===reciterRepeatMode);b.setAttribute("aria-pressed",String(mode===reciterRepeatMode));}
     const enabled=reciterRepeatMode!=="off";
     repeatToggle.classList.toggle("am-on",enabled);
-    repeatToggle.textContent=enabled?"↻ Repeat · "+(reciterRepeatMode==="current"?"Ayah":reciterRepeatMode==="each"?"Each ayah":reciterRepeatMode==="section"?"Section":"Range")+" × "+(reciterUnlimited?"∞":reciterRepeatTotal):"↻ Repeat verses";
+    const linking=reciterRepeatMode==="linked";
+    const preparingLink=linking&&!linkedPractice?.stages.length;
+    repeatToggle.textContent=enabled?"↻ Repeat · "+modeLabel[reciterRepeatMode]+" × "+(reciterUnlimited?"∞":reciterRepeatTotal):"↻ Repeat verses";
     sectionPicker.hidden=reciterRepeatMode!=="section";
+    linkedPicker.hidden=!linking;
     if(sectionPicker.hidden){
       pickingWords=false;pickAnchor=null;pickWords.setAttribute("aria-pressed","false");
     }
-    playNow.disabled=reciterRepeatMode==="section"&&!sectionClip;
+    playNow.disabled=preparingLink||(reciterRepeatMode==="section"&&!sectionClip);
     if(audio.paused)playNow.textContent=playLabel();
     if(!repeatNumber.matches?.(":focus"))repeatNumber.value=String(reciterRepeatTotal);
     repeatNumber.disabled=reciterUnlimited||!enabled;
+    const countLabel=linking?"Plays per section":"Total plays";
+    repeatCountText.textContent=countLabel;
+    repeatNumber.setAttribute("aria-label",countLabel);
     dec.disabled=reciterUnlimited||!enabled||reciterRepeatTotal<=1;inc.disabled=reciterUnlimited||!enabled;
-    forever.disabled=!enabled;forever.classList.toggle("am-on",reciterUnlimited);forever.setAttribute("aria-pressed",String(reciterUnlimited));
-    repeatStop.disabled=!enabled;resetRepeat.disabled=!playlist.length;
+    forever.hidden=linking;forever.disabled=linking||!enabled;forever.classList.toggle("am-on",reciterUnlimited);forever.setAttribute("aria-pressed",String(reciterUnlimited));
+    repeatStop.disabled=!enabled;resetRepeat.disabled=!playlist.length||preparingLink;
     const current=Number(meta.a)+playingIndex;
     const rangeText=Number(meta.a)===Number(meta.end)?"Ayah "+meta.a:"Ayahs "+meta.a+"–"+meta.end;
-    repeatDescription.textContent=reciterRepeatMode==="section"?"Choose a suggested section or set your own first and last word.":reciterRepeatMode==="current"?"Repeat the current ayah, then stop.":reciterRepeatMode==="each"?(reciterUnlimited?"Repeat the current ayah continuously; choose Range for continuous whole-passage playback.":"Repeat every ayah before moving to the next.") :reciterRepeatMode==="range"?"Repeat the whole selected passage: "+rangeText+".":"Play the selected passage once.";
-    const status=enabled?(reciterRepeatMode==="range"?"Range":reciterRepeatMode==="section"?"Section":"Ayah "+current)+(reciterUnlimited?" · ∞ Continuous repeat":" · play "+reciterPass+" of "+reciterRepeatTotal):rangeText+" · repeat off";
+    repeatDescription.textContent=linking?"Repeat overlapping sections, practise the joins, then finish with the whole ayah.":reciterRepeatMode==="section"?"Choose a suggested section or set your own first and last word.":reciterRepeatMode==="current"?"Repeat the current ayah, then stop.":reciterRepeatMode==="each"?(reciterUnlimited?"Repeat the current ayah continuously; choose Range for continuous whole-passage playback.":"Repeat every ayah before moving to the next.") :reciterRepeatMode==="range"?"Repeat the whole selected passage: "+rangeText+".":"Play the selected passage once.";
+    const status=linking?linkedProgress():enabled?(reciterRepeatMode==="range"?"Range":reciterRepeatMode==="section"?"Section":"Ayah "+current)+(reciterUnlimited?" · ∞ Continuous repeat":" · play "+reciterPass+" of "+reciterRepeatTotal):rangeText+" · repeat off";
     if(repeatProgress.textContent!==status)repeatProgress.textContent=status;
   }
   function playReciterSafely(message){
-    if(reciterDisposed||!playlist.length||(reciterRepeatMode==="section"&&!sectionClip))return;
+    if(reciterDisposed||!playlist.length||playNow.disabled)return;
     const attempt=++reciterPlayAttempt;
     if(audio.error)audio.load();
     audio.play().then(()=>{
@@ -408,7 +425,7 @@ export default function(component) {
     reciterEndArmed=false;
     clearReciterHighlight();
     const next=Math.max(0,Math.min(playlist.length-1,index));
-    const desired=reciterRepeatMode==="section"&&sectionClip?sectionClip.url:playlist[next];
+    const desired=activeClip()?.url??playlist[next];
     const same=audio.getAttribute("src")===desired;
     playingIndex=next;
     if(same){try{audio.currentTime=0}catch(_){}}
@@ -422,39 +439,62 @@ export default function(component) {
     const wasPlaying=!audio.paused&&!audio.ended;
     const changed=mode!==reciterRepeatMode;
     const previousWasSection=reciterRepeatMode==="section";
-    reciterRepeatMode=mode;reciterPass=1;syncNativeRepeat();
-    if(changed && previousWasSection){
-      releaseSection();
-      seekReciter(mode==="range"&&resetRange?0:playingIndex,wasPlaying&&mode!=="off");
-    }else if(changed && mode==="section"){
+    const previousWasLinked=reciterRepeatMode==="linked";
+    if(!changed&&mode==="linked")return;
+    reciterRepeatMode=mode;reciterPass=1;
+    if(mode==="linked")reciterUnlimited=false;
+    if(changed&&previousWasSection)releaseSection();
+    if(changed&&previousWasLinked)releaseLinkedPractice();
+    syncNativeRepeat();
+    if(mode==="linked"){
+      void prepareLinkedAyah(selectCurrentAyah());
+    }else if(changed&&mode==="section"){
       populateSectionWords(selectCurrentAyah());
+    }else if(changed&&(previousWasSection||previousWasLinked)){
+      seekReciter(mode==="range"&&resetRange?0:playingIndex,wasPlaying&&mode!=="off");
     }else if(mode==="range"&&resetRange&&playlist.length)seekReciter(0,wasPlaying);
     paintRepeat();
   }
   function changeRepeatTotal(value){
     const n=Number(value);
-    if(Number.isSafeInteger(n)&&n>=1)reciterRepeatTotal=n;
-    reciterPass=1;paintRepeat();
+    if(Number.isSafeInteger(n)&&n>=1&&n!==reciterRepeatTotal){
+      reciterRepeatTotal=n;
+      if(reciterRepeatMode==="linked"&&linkedPractice?.stages.length){
+        audio.pause();resetLinkedPractice(false);
+        return;
+      }
+    }
+    if(reciterRepeatMode!=="linked")reciterPass=1;
+    paintRepeat();
   }
-  for(const [mode,label] of [["off","Off"],["current","This ayah"],["each","Each ayah"],["range","Selected range"],["section","Word section"]]){
+  for(const [mode,label] of [["off","Off"],["current","This ayah"],["each","Each ayah"],["range","Selected range"],["section","Word section"],["linked","Link sections"]]){
     const b=btn(label,"am-button am-repeat-choice");b.disabled=!playlist.length;b.onclick=()=>configureRepeat(mode);repeatChoices[mode]=b;repeatModes.appendChild(b);
   }
   repeatNumber.onchange=()=>changeRepeatTotal(repeatNumber.value);
   dec.onclick=()=>changeRepeatTotal(Math.max(1,reciterRepeatTotal-1));
   inc.onclick=()=>changeRepeatTotal(reciterRepeatTotal+1);
   forever.onclick=()=>{reciterUnlimited=!reciterUnlimited;reciterPass=1;syncNativeRepeat();paintRepeat()};
-  resetRepeat.onclick=()=>{const wasPlaying=!audio.paused&&!audio.ended;reciterPass=1;seekReciter(["current","section"].includes(reciterRepeatMode)?playingIndex:0,wasPlaying)};
+  resetRepeat.onclick=()=>{
+    const wasPlaying=!audio.paused&&!audio.ended;
+    if(reciterRepeatMode==="linked"){resetLinkedPractice(wasPlaying);return;}
+    reciterPass=1;seekReciter(["current","section"].includes(reciterRepeatMode)?playingIndex:0,wasPlaying);
+  };
   repeatStop.onclick=()=>{audio.pause();configureRepeat("off",false)};
   function playSpecificAyah(index){
     // A deliberate individual-ayah request should not count a partial range
     // as a complete repeated passage.
     if(reciterRepeatMode==="section")releaseSection();
+    if(reciterRepeatMode==="linked")releaseLinkedPractice();
     if(reciterRepeatMode!=="off")reciterRepeatMode="current";
     reciterPass=1;syncNativeRepeat();seekReciter(index,true);
   }
   repeatToggle.disabled=!playlist.length;
   paintRepeat();
-  playNow.onclick=()=>{if(audio.paused){playReciterSafely()}else audio.pause()};
+  playNow.onclick=()=>{
+    if(!audio.paused){audio.pause();return;}
+    if(reciterRepeatMode==="linked"&&linkedPractice?.done){playSpecificAyah(linkedPractice.index);return;}
+    playReciterSafely();
+  };
   const micPanel=CE("div","am-panel");
   micPanel.style.marginTop="14px";
   const micTop=CE("div","am-section-top");
@@ -1243,6 +1283,113 @@ export default function(component) {
     sectionClip=null;
     audio.hidden=false;
   }
+  const sectionEnd=(timing,last)=>Math.min(timing[last].end,timing[last+1]?.start??Infinity);
+  function makeSectionClip(buffer,timing,{first,last}){
+    const {blob,start}=reciterClip(buffer,timing[first].start,sectionEnd(timing,last));
+    return {url:URL.createObjectURL(blob),start,originalDuration:buffer.duration,first,last};
+  }
+  function getDecodedReciterTrack(index){
+    if(decodedTrack?.index!==index){
+      const task=decodeReciterTrack(index);
+      decodedTrack={index,task};
+      task.catch(()=>{if(decodedTrack?.task===task)decodedTrack=null});
+    }
+    return decodedTrack.task;
+  }
+  function releaseLinkedPractice(){
+    if(!linkedPractice)return;
+    clearTimeout(linkedPractice.prefetch);
+    for(const clip of linkedPractice.clips.values())URL.revokeObjectURL(clip.url);
+    linkedPractice=null;
+    audio.hidden=false;
+  }
+  const linkedRange=({first,last})=>first===last?String(first+1):(first+1)+"–"+(last+1);
+  function linkedProgress(){
+    const practice=linkedPractice;
+    const stage=practice?.stages[practice.position];
+    if(!stage)return "Preparing linked practice…";
+    if(practice.done)return "Complete · whole ayah played";
+    if(stage.kind==="whole")return "Whole ayah · play "+reciterPass+" of "+stage.plays;
+    const words=" · words "+linkedRange(stage);
+    if(stage.kind==="bridge")return "Practise the join into section "+(stage.section+1)+words;
+    if(stage.kind==="join")return "Link sections 1–"+(stage.section+1)+words;
+    return "Section "+(stage.section+1)+" of "+practice.sections.length+words+" · play "+(stage.offset+reciterPass)+" of "+reciterRepeatTotal;
+  }
+  const linkedClipKey=stage=>stage&&stage.kind!=="whole"?stage.first+":"+stage.last:null;
+  function cacheLinkedClip(practice,stage){
+    const key=linkedClipKey(stage);
+    if(key===null)return null;
+    if(!practice.clips.has(key))practice.clips.set(key,makeSectionClip(practice.buffer,practice.timing,stage));
+    return practice.clips.get(key);
+  }
+  function activateLinkedStage(play){
+    const practice=linkedPractice;
+    const stage=practice.stages[practice.position];
+    const next=practice.stages[practice.position+1];
+    clearTimeout(practice.prefetch);
+    try{practice.clip=cacheLinkedClip(practice,stage)}catch{
+      practiseWholeAyah(practice);
+      resetLinkedPractice(play);
+      return;
+    }
+    seekReciter(practice.index,play);
+    const currentKey=linkedClipKey(stage),nextKey=linkedClipKey(next);
+    for(const [key,clip] of practice.clips){
+      if(key===currentKey||key===nextKey)continue;
+      URL.revokeObjectURL(clip.url);practice.clips.delete(key);
+    }
+    // Keep the current and upcoming clips only. Repeated plays share one URL.
+    if(nextKey&&!practice.clips.has(nextKey))practice.prefetch=setTimeout(()=>{
+      if(linkedPractice!==practice)return;
+      try{cacheLinkedClip(practice,next)}catch{/* Playback can fall back to the whole ayah. */}
+    },0);
+    for(const [index,chip] of Array.from(linkedSections.children).entries()){
+      if(index===stage.section)chip.setAttribute("aria-current","step");else chip.removeAttribute("aria-current");
+    }
+  }
+  function resetLinkedPractice(play){
+    const practice=linkedPractice;
+    practice.stages=linkedReciterStages(practice.sections,reciterRepeatTotal);
+    practice.done=false;practice.position=0;reciterPass=1;
+    linkedSections.replaceChildren(...practice.stages.filter(stage=>stage.kind==="section"&&!stage.offset)
+      .map(stage=>CE("li","",linkedRange(stage))));
+    linkedSections.hidden=practice.sections.length<2;
+    activateLinkedStage(play);
+  }
+  function practiseWholeAyah(practice){
+    practice.sections=[];practice.buffer=null;
+    linkedMessage.textContent="Timed sections are unavailable for this recording. You can practise the whole ayah.";
+  }
+  async function prepareLinkedAyah(ayah){
+    audio.pause();releaseLinkedPractice();
+    linkedAyah.value=String(ayah);
+    linkedSections.replaceChildren();linkedSections.hidden=true;
+    const timing=audioTimings.get(ayah);
+    const sections=timing?suggestReciterSections(wordsByAyah.get(ayah),timing):[];
+    const practice={index:ayah-Number(meta.a),sections,timing,stages:[],position:0,clips:new Map()};
+    linkedPractice=practice;
+    audio.hidden=true;
+    seekReciter(practice.index,false);
+    linkedMessage.textContent="Preparing the reciter audio…";
+    if(sections.length>1){
+      try{
+        const buffer=await getDecodedReciterTrack(practice.index);
+        if(linkedPractice!==practice||reciterDisposed)return;
+        const invalid=linkedReciterStages(sections,9).some(({kind,first,last})=>{
+          if(kind==="whole")return false;
+          const end=sectionEnd(timing,last);
+          return end<=timing[first].start||end/1000>buffer.duration+.05;
+        });
+        if(invalid)practiseWholeAyah(practice);
+        else{practice.buffer=buffer;linkedMessage.textContent="Neighbouring sections share a word to help you remember what comes next.";}
+      }catch{
+        if(linkedPractice!==practice||reciterDisposed)return;
+        practiseWholeAyah(practice);
+      }
+    }else if(!timing)practiseWholeAyah(practice);
+    else linkedMessage.textContent="This ayah fits in one section. Practise it straight through.";
+    audio.hidden=false;resetLinkedPractice(false);
+  }
   function populateSectionWords(ayah,prepareDefault=true){
     sectionAyah.value=String(ayah);
     const row=wordsByAyah.get(ayah)||[],timing=audioTimings.get(ayah);
@@ -1297,22 +1444,14 @@ export default function(component) {
     for(const choice of suggestionList.children){
       choice.setAttribute("aria-pressed",String(choice.dataset.range===first+":"+last));
     }
-    selectedSection={ayah,first,last};
     audio.pause();releaseSection();audio.hidden=true;reciterPass=1;
     syncNativeRepeat();paintRepeat();
     const generation=sectionGeneration,index=ayah-Number(meta.a);
     sectionMessage.textContent="Preparing words "+(first+1)+"–"+(last+1)+"…";
     try{
-      if(decodedTrack?.index!==index){
-        const task=decodeReciterTrack(index);
-        decodedTrack={index,task};
-        task.catch(()=>{if(decodedTrack?.task===task)decodedTrack=null});
-      }
-      const buffer=await decodedTrack.task;
+      const buffer=await getDecodedReciterTrack(index);
       if(reciterDisposed||reciterRepeatMode!=="section"||generation!==sectionGeneration)return;
-      const end=Math.min(timing[last].end,timing[last+1]?.start??Infinity);
-      const clip=reciterClip(buffer,timing[first].start,end);
-      sectionClip={url:URL.createObjectURL(clip.blob),start:clip.start,originalDuration:buffer.duration};
+      sectionClip=makeSectionClip(buffer,timing,{first,last});
       audio.hidden=false;syncNativeRepeat();seekReciter(index,false);
       sectionMessage.textContent="Ready · words "+(first+1)+"–"+(last+1)+" of ayah "+ayah+".";
     }catch{
@@ -1322,7 +1461,9 @@ export default function(component) {
   }
   for(const [ayah] of wordsByAyah){
     const option=CE("option","",String(ayah));option.value=String(ayah);sectionAyah.appendChild(option);
+    const linkOption=CE("option","",String(ayah));linkOption.value=String(ayah);linkedAyah.appendChild(linkOption);
   }
+  linkedAyah.onchange=()=>prepareLinkedAyah(Number(linkedAyah.value));
   sectionAyah.onchange=()=>populateSectionWords(Number(sectionAyah.value));
   sectionFrom.onchange=()=>{
     const first=Number(sectionFrom.value);
@@ -1356,7 +1497,7 @@ export default function(component) {
     const ayah=selectCurrentAyah();
     const segments=audioTimings.get(ayah)||[];
     if(!segments.length)return {segments:null,reason:"No source-matched word timing for this ayah"};
-    const duration=sectionClip?sectionClip.originalDuration:audio.duration;
+    const duration=activeClip()?.originalDuration??audio.duration;
     if(!Number.isFinite(duration)||duration<=0){
       return {segments:null,reason:"Waiting for audio metadata"};
     }
@@ -1373,8 +1514,9 @@ export default function(component) {
     if(live||recitation.querySelector(".nurani-live"))return;
     const ayah=selectCurrentAyah();
     const {segments,reason}=timingForCurrentRecording();
-    const smart=!sectionClip&&(repeatAwareEnabled||!segments)?smartAudioTracks.get(playingIndex):null;
-    const clock=Math.max(0,Number(audio.currentTime)||0)*1000+(sectionClip?.start||0);
+    const clip=activeClip();
+    const smart=!clip&&(repeatAwareEnabled||!segments)?smartAudioTracks.get(playingIndex):null;
+    const clock=Math.max(0,Number(audio.currentTime)||0)*1000+(clip?.start||0);
     let index=-1;
     let playbackReason=reason;
     const smartHasRepeat=Boolean(smart?.some(item=>item.repeat));
@@ -1393,9 +1535,9 @@ export default function(component) {
     if(index<0 && segments){
       index=timedReciterWord(segments,clock);
     }
-    if(sectionClip && selectedSection){
+    if(clip){
       const row=wordsByAyah.get(ayah);
-      if(index<row[selectedSection.first].index||index>row[selectedSection.last].index)index=-1;
+      if(index<row[clip.first].index||index>row[clip.last].index)index=-1;
     }
     // Do not pretend alignment is precise when source-matched timings are absent.\n    // Avoid repainting every Arabic word 60 times per second on iPad.
     const displayKey=currentTab+":"+ayah+":"+index+":"+(smartHasRepeat?"repeat":"timed")+":"+Boolean(segments);
@@ -1486,6 +1628,20 @@ export default function(component) {
     // Native ended can arrive after Safari has already reset currentTime.
     reciterEndArmed=false;
     if(live||recitation.querySelector(".nurani-live,.nurani-starting")){clearReciterHighlight();return;}
+    if(reciterRepeatMode==="linked"){
+      const practice=linkedPractice;
+      const stage=practice?.stages[practice.position];
+      if(!stage||practice.done)return;
+      if(reciterPass<stage.plays){
+        reciterPass++;seekReciter(practice.index,true);
+      }else if(practice.position+1<practice.stages.length){
+        practice.position++;reciterPass=1;activateLinkedStage(true);
+      }else{
+        practice.done=true;seekReciter(practice.index,false);
+        playCaption.textContent="Linked practice complete. Repeat the whole ayah when you’re ready.";
+      }
+      return;
+    }
     const next=nextReciterPass(reciterRepeatMode,repeatLimit(),playingIndex,reciterPass,playlist.length);
     reciterPass=next.pass;
     seekReciter(next.index,!next.done);
@@ -2277,7 +2433,7 @@ export default function(component) {
   }
   return ()=>{
     reciterDisposed=true;reciterEndArmed=false;audio.loop=false;audio.onended=null;
-    reciterAbort.abort();releaseSection();decodedTrack=null;
+    reciterAbort.abort();releaseSection();releaseLinkedPractice();decodedTrack=null;
     document.removeEventListener("visibilitychange",resumeVisiblePlayback);
     disposeRecitation?.();
     clearTimeout(revealTimer);
