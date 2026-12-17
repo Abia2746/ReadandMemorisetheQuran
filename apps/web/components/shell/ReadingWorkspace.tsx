@@ -222,6 +222,7 @@ function Workspace(){
         </div>
         <div className="flex gap-2 text-xs">
           <Link href={`/verse/?surah=${surah}&ayah=${ayah}`} className="am-nav-text-link"><BookOpen size={14}/> Verse Studio</Link>
+          <Link href={`/recite/?surah=${surah}&from=${ayah}&to=${Math.min(ayah+2,AYAHS_PER_SURAH[surah])}`} className="am-nav-text-link"><Mic size={14}/> Tilawa session</Link>
           <Link href="/journey/" className="am-nav-text-link"><Brain size={14}/> Journey</Link>
           <Link href="/sanctuary/" className="am-nav-text-link"><CloudRain size={14}/> Sanctuary</Link>
           <Link href="/account/" className="am-nav-text-link">Account</Link>
